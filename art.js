@@ -2,15 +2,19 @@
 // All pictures are drawn here, so nothing is loaded from the internet.
 const ART = (() => {
   const SK = '#8a5532', SK2 = '#744526', INK = '#2b1a12';
+  const KID = '#d6a06e', KID2 = '#bd8452'; // the children are lighter than the grandparents
+  const ELDER = SK, ELDER2 = SK2;
+  // Curly hair: a cluster of round curls, each with a small highlight.
+  const curls = list => list.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${INK}"/>`).join('') + list.map(([x, y, r]) => `<path d="M${x - r * .5} ${y + r * .1}a${r * .5} ${r * .5} 0 1 1 ${r * .8} ${r * .35}" fill="none" stroke="#6b4632" stroke-width="2" stroke-linecap="round"/>`).join('');
   const K = {
-    boy: { top: '#e8452c', hair: `<path d="M-33-74a33 33 0 0 1 66 0q-6-14-33-15t-33 15z" fill="${INK}"/>`, extra: '<text y="22" text-anchor="middle" font-size="30" font-weight="800" fill="#fff" font-family="sans-serif">10</text>' },
-    girl: { top: '#f7b500', hair: `<circle cx="-28" cy="-101" r="17" fill="${INK}"/><circle cx="28" cy="-101" r="17" fill="${INK}"/><path d="M-33-74a33 33 0 0 1 66 0q-14-17-33-17t-33 17z" fill="${INK}"/><circle cx="-22" cy="-91" r="5" fill="#ff5c8a"/><circle cx="22" cy="-91" r="5" fill="#ff5c8a"/>`, extra: '<circle cx="0" cy="8" r="9" fill="#fff"/><circle cx="0" cy="8" r="4" fill="#ff5c8a"/>' },
+    boy: { kid: 1, top: '#e8452c', hair: `<path d="M-32-70a32 32 0 0 1 64 0l-6-13h-52z" fill="${INK}" opacity=".45"/>${curls([[-26,-95,9],[-14,-93,8],[0,-92,8],[14,-93,8],[26,-95,9],[-31,-106,10],[-18,-107,11],[-2,-106,12],[15,-107,11],[30,-106,10],[-25,-119,10],[-10,-122,11],[7,-123,11],[23,-119,10]])}`, extra: '<text y="22" text-anchor="middle" font-size="30" font-weight="800" fill="#fff" font-family="sans-serif">10</text>' },
+    girl: { kid: 1, top: '#f7b500', hair: `<path d="M-33-72a33 33 0 0 1 66 0q-12-16-33-16t-33 16z" fill="${INK}"/>${curls([[-26,-88,8],[-14,-95,8],[0,-98,8],[14,-95,8],[26,-88,8],...[-1,1].flatMap(m => [[m*30,-106,11],[m*42,-104,9],[m*21,-114,9],[m*33,-119,10],[m*44,-114,8]])])}<circle cx="-23" cy="-95" r="5" fill="#ff5c8a"/><circle cx="23" cy="-95" r="5" fill="#ff5c8a"/>`, extra: '<circle cx="0" cy="8" r="9" fill="#fff"/><circle cx="0" cy="8" r="4" fill="#ff5c8a"/>' },
     gogo: { top: '#1c8c84', hair: '<path d="M-35-76q-4-38 35-40 39 2 35 40-14-16-35-16t-35 16z" fill="#8e3b8c"/><path d="M-34-84q34-20 68 0" stroke="#ffd34d" stroke-width="6" fill="none"/><circle cx="26" cy="-112" r="12" fill="#a94fa6"/>', extra: '<path d="M-30-30q30 26 60 0" stroke="#ffd34d" stroke-width="6" fill="none"/>', glasses: 1 },
     amai: { top: '#c2417c', hair: `<path d="M-36-60q-8-46 36-46t36 46q-4-28-36-28t-36 28z" fill="${INK}"/><path d="M-33-84q33-16 66 0" stroke="#ffd34d" stroke-width="7" fill="none"/>`, extra: '<path d="M-22-32q22 24 44 0" stroke="#ffd34d" stroke-width="5" fill="none"/>' },
     sekuru: { top: '#3b5b92', hair: '<path d="M-38-84h76v-7h-76z" fill="#5e3d22"/><path d="M-27-90q0-32 27-30 27-2 27 30z" fill="#7b5230"/><path d="M-27-92h54v-7h-54z" fill="#f0c36a"/>', extra: '<path d="M0-34V90" stroke="#fff" stroke-width="5"/>', beard: 1 },
   };
   function person(kind, x, y, s, arm = 'down', flip) {
-    const k = K[kind], sl = `stroke="${k.top}" stroke-width="20" stroke-linecap="round" fill="none"`, sk = `stroke="${SK}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none"`;
+    const k = K[kind], SK = k.kid ? KID : ELDER, SK2 = k.kid ? KID2 : ELDER2, sl = `stroke="${k.top}" stroke-width="20" stroke-linecap="round" fill="none"`, sk = `stroke="${SK}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none"`;
     const down = m => `<path d="M${m * 28}-20L${m * 42} 45" ${sk}/><path d="M${m * 28}-20L${m * 35} 10" ${sl}/>`;
     const arms = {
       down: down(1) + down(-1),
@@ -27,7 +31,7 @@ const ART = (() => {
       ${k.hair}
       <circle cx="-11" cy="-70" r="4" fill="${INK}"/><circle cx="11" cy="-70" r="4" fill="${INK}"/>
       ${k.glasses ? '<g fill="none" stroke="#f5f5f5" stroke-width="3"><circle cx="-12" cy="-70" r="9"/><circle cx="12" cy="-70" r="9"/><path d="M-3-70h6"/></g>' : ''}
-      <path d="M-11-56q11 12 22 0" stroke="${k.beard ? '#8c3b32' : '#fff'}" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+      <path d="M-11-56q11 12 22 0" stroke="${k.beard || k.kid ? '#8c3b32' : '#fff'}" stroke-width="4.5" stroke-linecap="round" fill="none"/>
       ${arms}</g>`;
   }
   const bubble = (x, y, w, txt, tx, ty) => `<path d="M${x - 14} ${y + 20}L${tx} ${ty}L${x + 14} ${y + 20}z" fill="#fff"/><rect x="${x - w / 2}" y="${y - 34}" width="${w}" height="66" rx="30" fill="#fff"/><text x="${x}" y="${y + 14}" text-anchor="middle" font-size="42">${txt}</text>`;
@@ -38,7 +42,7 @@ const ART = (() => {
     mhoro: () => svg('#a9dcf5', '#6cc070', person('boy', 105, 215, 1.15, 'wave') + person('girl', 300, 215, 1.15, 'wave', 1) + bubble(200, 48, 84, '👋', 140, 100), 'Two friends waving'),
     mhoroi: () => svg('#ffd2ad', '#e79a5b', person('sekuru', 340, 185, 1.05) + person('gogo', 255, 200, 1.05) + person('girl', 85, 245, .95, 'wave') + bubble(105, 62, 84, '👋', 95, 122), 'A child waving to Gogo and Sekuru'),
     makadii: () => svg('#c4ecc9', '#7fb97f', person('sekuru', 295, 195, 1.2) + person('boy', 95, 240, 1) + bubble(130, 56, 130, '🙂❓', 105, 118), 'A child asking Sekuru how he is'),
-    ndiripo: () => svg('#dccbf7', '#a98bd6', person('girl', 125, 220, 1.2) + person('gogo', 330, 225, 1.05) + bubble(235, 50, 150, '👍❓', 165, 105), 'A child saying I am fine, and you'),
+    ndiripo: () => svg('#dccbf7', '#a98bd6', person('girl', 125, 220, 1.2) + person('gogo', 330, 225, 1.05) + bubble(262, 48, 150, '👍❓', 172, 108), 'A child saying I am fine, and you'),
     mvura: () => svg('#fff0a8', '#e8c64f', person('boy', 90, 235, 1.05, 'give') + person('gogo', 310, 205, 1.15, 'give', 1) + glass(220, 208) + bubble(130, 52, 84, '💧', 100, 120), 'A child asking Gogo for a glass of water'),
     maita: () => svg('#ffc4d3', '#e98ba4', person('girl', 95, 235, 1.05, 'clap') + person('sekuru', 310, 200, 1.15, 'give', 1) + '<text x="212" y="222" text-anchor="middle" font-size="58">🏀</text>' + bubble(120, 50, 84, '👏', 100, 112), 'A child clapping to thank Sekuru for a ball'),
     amai: () => svg('#ffe0ec', '#e59ab8', person('amai', 235, 215, 1.35) + person('girl', 105, 250, .9), 'A mother with her child'),
@@ -52,11 +56,11 @@ const ART = (() => {
   };
   // Hands for the thank-you clap, slightly cupped. "side" is one hand seen edge-on, curved like a bracket.
   const side = c => `<g fill="${c}" stroke="${INK}" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"><path d="M-6-86C-34-70-52-34-50 4-49 34-40 58-34 84L-2 84C-6 62-14 46-16 26-20-8-14-40 6-68 13-79 5-91-6-86Z"/><path d="M-22 34C-38 22-40-4-30-26-25-37-10-33-13-21-17-6-14 8-8 18" /><path d="M-31-58l9 7M-46-22l8 2" fill="none"/></g>`;
-  const cupped = `<g class="clapL"><g transform="translate(-8 0)">${side(SK2)}</g></g><g class="clapR"><g transform="translate(8 0) scale(-1 1)">${side(SK)}</g></g>`;
+  const cupped = `<g class="clapL"><g transform="translate(-8 0)">${side(KID2)}</g></g><g class="clapR"><g transform="translate(8 0) scale(-1 1)">${side(KID)}</g></g>`;
   // One hand seen from the back, fingers together and bent over a hollow palm.
   const back = c => { const f = [[-21, -44, -27], [-7, -58, -11], [7, -56, 6], [21, -42, 22]].map(([x, y, t]) => `M${x} 0Q${x * 1.25} ${y * .7} ${t} ${y}`);
     return `<g stroke-linecap="round" stroke-linejoin="round"><path d="M-24 30Q-52 16-46-12" fill="none" stroke="${INK}" stroke-width="22"/><path d="M-24 30Q-52 16-46-12" fill="none" stroke="${c}" stroke-width="15"/>${f.map(d => `<path d="${d}" fill="none" stroke="${INK}" stroke-width="22"/><path d="${d}" fill="none" stroke="${c}" stroke-width="15"/>`).join('')}<path d="M-31 0Q-38 34-20 56V84H20V56Q38 34 31 0Q0-14-31 0Z" fill="${c}" stroke="${INK}" stroke-width="3.5"/><path d="M-26-24q5-4 10-1M-11-31q5-4 10-1M4-30q5-4 10-1M19-22q5-3 9 0M-20 4q5-5 10 0M-6 1q6-5 11 0M10 4q5-5 10 0" fill="none" stroke="${INK}" stroke-width="3"/></g>`; };
   S.clapBoy = () => `<svg viewBox="0 0 300 260" role="img" aria-label="Cupped hands facing each other, fingers pointing the same way"><g transform="translate(150 132) scale(1.15)">${cupped}</g></svg>`;
-  S.clapGirl = () => `<svg viewBox="0 0 300 260" role="img" aria-label="Cupped hands crossed over each other"><g transform="translate(125 125) scale(1.2)"><g class="clapL"><g transform="translate(-4 8) rotate(48) scale(-1 1)">${back(SK2)}</g></g><g class="clapR"><g transform="translate(6 2) rotate(-42)">${back(SK)}</g></g></g><circle cx="248" cy="207" r="45" fill="#fff6d6" stroke="#e8c64f" stroke-width="4"/><g transform="translate(248 207) scale(.36)">${cupped}</g></svg>`;
+  S.clapGirl = () => `<svg viewBox="0 0 300 260" role="img" aria-label="Cupped hands crossed over each other"><g transform="translate(125 125) scale(1.2)"><g class="clapL"><g transform="translate(-4 8) rotate(48) scale(-1 1)">${back(KID2)}</g></g><g class="clapR"><g transform="translate(6 2) rotate(-42)">${back(KID)}</g></g></g><circle cx="248" cy="207" r="45" fill="#fff6d6" stroke="#e8c64f" stroke-width="4"/><g transform="translate(248 207) scale(.36)">${cupped}</g></svg>`;
   return { has: n => n in S, svg: n => (S[n] || (() => ''))() };
 })();

@@ -1,5 +1,5 @@
 'use strict';
-const AVATARS = ['🦁', '🐘', '🦒', '🦓', '🐆', '🐒', '🦉', '🐢', '🎨', '🦋'], BALLS = ['⚽', '🏀'];
+const AVATARS = ['🐶', '🦁', '🐘', '🦒', '🦓', '🐆', '🐒', '🦉', '🐢', '🎨', '🦋'], BALLS = ['⚽', '🏀'];
 let tab = 'words';
 function askPin(then) {
   if (!State.cfg.pin) return setPin(then);

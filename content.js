@@ -9,12 +9,15 @@ const LESSONS = [
 // The vowel sounds sit beside the lessons as group 0. Each vowel has two items:
 // the sound itself, and an example word that starts with it.
 const SOUNDS = { n: 0, title: 'Sounds: a e i o u' };
-const GROUPS = [...LESSONS, SOUNDS];
+// Praise is not taught or tested: it plays in the parent's voice after right answers.
+const PRAISE = { n: 90, title: 'Praise' };
+const GROUPS = [...LESSONS, SOUNDS, PRAISE];
 const vowelPair = (v, like, word, english, note) => [
   { id: 's-' + v, lesson: 0, vowel: v, role: 'sound', shona: v, english: like, who: 'any', art: '', when: 'Say just the sound, short and clear.', note },
   { id: 's-' + v + '-word', lesson: 0, vowel: v, role: 'word', shona: word, english, who: 'any', art: word, when: 'Example word for the sound "' + v + '".', note: '' },
 ];
 const SEED = [
+  { id: 'x-wagona', lesson: 90, shona: 'Wagona!', english: 'Well done!', who: 'friend', art: '', emoji: '🌟', when: 'The app plays this when a child gets something right. Say it with a smile!', note: '' },
   ...vowelPair('a', 'like a in father', 'amai', 'mother', ''),
   ...vowelPair('e', 'like e in bed', 'enda', 'go', 'The English comparison is only approximate.'),
   ...vowelPair('i', 'like ee in see', 'imba', 'house', ''),

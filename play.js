@@ -9,6 +9,13 @@ let praiseT; function praise(text) {
   p.replaceChildren(h('span.tick', { 'aria-hidden': 'true' }, '✓'), text || shuffle(['Yes!', 'Well done!', 'You got it!', 'Great listening!'])[0], h('span', { 'aria-hidden': 'true' }, '⭐'));
   p.className = ''; void p.offsetWidth; p.className = 'on'; clearTimeout(praiseT); praiseT = setTimeout(() => { p.className = ''; }, 1700);
 }
+// The written Shona. Hidden unless the child has turned words on with the Aa button.
+const sn = it => h('span.shona.sn', { lang: 'sn' }, it.shona);
+function wordsBtn() {
+  const b = h('button.round.aa', { 'aria-label': 'Show the Shona words', onclick: () => { const c = kid(); c.words = !c.words; set(); saveKid(); } }, 'Aa');
+  const set = () => { b.setAttribute('aria-pressed', String(!!kid().words)); document.body.classList.toggle('words', !!kid().words); }; set(); return b;
+}
+const praiseItem = () => readyItems(90)[0];
 const bigTick = () => h('span.bigtick', { 'aria-hidden': 'true' }, '✓');
 const lockBtn = () => h('button.lock', { onclick: () => askPin(parentHome), 'aria-label': 'Grown-ups' }, '🔒 Grown-ups');
 
@@ -68,13 +75,16 @@ function runSession(fresh, key, onFinish) {
   const ctx = {
     requeue(it, pool) { if (missed.has(it.id)) return; missed.add(it.id); steps.splice(Math.min(steps.length, i + 3), 0, { t: 'find', id: it.id, pool: ids(pool) }); },
     // A star for every right answer, saved at once. "passed" means this step need not be repeated.
-    star(text, passed) { won++; c.stars = starsOf(c) + 1; pill.replaceWith(pill = starPill(c.stars)); pill.classList.add('pop'); praise(text); if (passed) place(); saveKid(); },
+    star(text, passed) { won++; c.stars = starsOf(c) + 1; pill.replaceWith(pill = starPill(c.stars)); pill.classList.add('pop'); if (passed) place(); saveKid();
+      cheerWord = won % 3 === 1 ? praiseItem() : null; praise(cheerWord ? cheerWord.shona : text); },
+    // The chime, and for every third star the parent's own praise.
+    async cheer() { const w = cheerWord; await Sound.chime(); if (w && live()) await Sound.item(w); },
   };
-  let pill = starPill(starsOf(c));
+  let pill = starPill(starsOf(c)), cheerWord = null;
   const ball = h('span.ball', null, c.ball), bar = h('div.pitch', { 'aria-hidden': 'true' }, ball, h('span.goal', null, c.ball === '🏀' ? '🗑️' : '🥅'));
   if (c.ball === '🏀') bar.lastChild.replaceChildren(h('i.hoop'));
   const stage = h('div.stage'), hear = h('button.round', { 'aria-label': 'Hear it again' }, '🔊');
-  const me = show(h('div.session', null, h('header.top', null, h('button.round', { onclick: homeScreen, 'aria-label': 'Go home' }, '✕'), bar, pill, hear), stage));
+  const me = show(h('div.session', null, h('header.top', null, h('button.round', { onclick: homeScreen, 'aria-label': 'Go home' }, '✕'), bar, pill, wordsBtn(), hear), stage));
   const live = () => me === screenNo;
   const next = async () => {
     if (!live()) return; ball.style.left = `calc(${100 * i / steps.length}% - ${38 * i / steps.length}px)`;
@@ -95,30 +105,30 @@ const learnStep = it => async (stage, done, ctx) => {
   const go = nextBtn(done); go.disabled = true; let busy = 0;
   const play = async () => { const b = ++busy; pic.classList.add('talk'); await Sound.item(it); if (b === busy) pic.classList.remove('talk'); };
   const pic = h('button.big-pic', { onclick: play, 'aria-label': 'Hear it: ' + it.english }, picture(it), h('span.badge', null, '🔊'));
-  stage.append(h('h1', null, 'Listen'), pic, h('p.cap', null, it.english), h('div.row', null, go)); ctx.hear(play);
+  stage.append(h('h1', null, 'Listen'), pic, sn(it), h('p.cap', null, it.english), h('div.row', null, go)); ctx.hear(play);
   const b = ++busy; pic.classList.add('talk'); await intro(ctx, 'Listen.', it); if (b === busy) pic.classList.remove('talk'); go.disabled = false;
 };
 
 // Tapping cards: right answers glow, wrong ones just fade and the word plays again.
-function askCards(stage, ctx, done, { title, say, it, cards, onFirst }) {
+function askCards(stage, ctx, done, { title, say, it, cards, onFirst, word }) {
   let first = true, over = false, wrongs = 0; const hear = () => Sound.item(it);
   const els = cards.map(cd => { const el = h('button.card', { 'aria-label': cd.label, onclick: async () => {
     if (over || el.disabled) return;
-    if (cd.right) { over = true; el.classList.add('right'); el.append(bigTick()); if (first) onFirst(true); ctx.star('', true); await Promise.all([Sound.chime().then(() => ctx.live() && Sound.item(it)), wait(1500)]); done(); }
+    if (cd.right) { over = true; el.classList.add('right'); el.append(bigTick()); if (first) onFirst(true); ctx.star('', true); await Promise.all([ctx.cheer().then(() => ctx.live() && Sound.item(it)), wait(1500)]); done(); }
     else { el.disabled = true; el.classList.add('no'); if (first) { first = false; onFirst(false); } if (++wrongs >= 2 || cards.length === 2) els[cards.findIndex(x => x.right)].classList.add('hint'); await wait(250); if (!over && ctx.live()) hear(); }
   } }, cd.pic, cd.cap && h('span.cap', null, cd.cap)); return el; });
-  stage.append(h('h1', null, title), h(`div.cards.n${cards.length}`, null, els)); ctx.hear(hear); intro(ctx, say, it);
+  stage.append(h('h1', null, title), word ? sn(it) : '', h(`div.cards.n${cards.length}`, null, els)); ctx.hear(hear); intro(ctx, say, it);
 }
 
 // 2a. Match the sound to the picture
 const findStep = (it, pool, n = 4) => (stage, done, ctx) => {
   const snd = it.role === 'sound';
   const opts = shuffle([it, ...shuffle(pool.filter(x => x.id !== it.id)).slice(0, n - 1)]);
-  askCards(stage, ctx, done, { title: snd ? 'Which sound?' : 'Find it', say: snd ? 'Listen. Which one do you hear?' : 'Listen. Find the picture.', it, cards: opts.map(o => ({ right: o.id === it.id, pic: picture(o), cap: snd ? '' : o.english, label: snd ? o.shona : o.english })),
+  askCards(stage, ctx, done, { title: snd ? 'Which sound?' : 'Find it', say: snd ? 'Listen. Which one do you hear?' : 'Listen. Find the picture.', it, word: !snd, cards: opts.map(o => ({ right: o.id === it.id, pic: picture(o), cap: snd ? '' : o.english, label: snd ? o.shona : o.english })),
     onFirst: ok => { mark(kid(), it.id, ok); saveKid(); if (!ok) ctx.requeue(it, pool); } });
 };
 // 2b. Respect: is this for a friend, or for Gogo or Sekuru?
-const whoStep = it => (stage, done, ctx) => askCards(stage, ctx, done, { title: 'Who is it for?', say: 'Listen. Who do you say it to?', it,
+const whoStep = it => (stage, done, ctx) => askCards(stage, ctx, done, { title: 'Who is it for?', say: 'Listen. Who do you say it to?', it, word: true,
   cards: shuffle([{ right: it.who === 'friend', pic: drawing('friend'), cap: 'Friend', label: 'Friend' }, (g => ({ right: it.who === 'elder', pic: drawing(g), cap: g === 'gogo' ? 'Gogo' : 'Sekuru', label: g }))(Math.random() < .5 ? 'gogo' : 'sekuru')]),
   onFirst: ok => { mark(kid(), it.id, ok); saveKid(); } });
 // 2c. Pairs: a sound card and its picture card
@@ -129,9 +139,9 @@ const memoryStep = pool => (stage, done, ctx) => {
       if (busy || cd.up) return; cd.up = true; cd.el.classList.add('up'); cd.el.setAttribute('aria-label', cd.s ? 'Sound card' : cd.it.english); open.push(cd); const pair = open.length === 2; if (pair) busy = true;
       if (cd.s) { last = cd.it; await Sound.item(cd.it); } else await wait(pair ? 700 : 0);
       if (!pair || !ctx.live()) return; const [a, b] = open; open = [];
-      if (a.it.id === b.it.id) { a.el.classList.add('right'); b.el.classList.add('right'); for (const x of [a, b]) x.el.append(bigTick()); last = cd.it; ctx.star('A pair!', left === 1); await Sound.chime(); if (!ctx.live()) return; if (!cd.s) await Sound.item(cd.it); if (!--left) { await wait(500); return done(); } }
+      if (a.it.id === b.it.id) { a.el.classList.add('right'); b.el.classList.add('right'); for (const x of [a, b]) x.el.append(bigTick()); last = cd.it; ctx.star('A pair!', left === 1); await ctx.cheer(); if (!ctx.live()) return; if (!cd.s) await Sound.item(cd.it); if (!--left) { await wait(500); return done(); } }
       else { await wait(700); for (const x of [a, b]) { x.up = false; x.el.classList.remove('up'); x.el.setAttribute('aria-label', 'Hidden card'); } }
-      busy = false; } }, h('span.back', null, '⭐'), h('span.front', null, cd.s ? h('div.art.emoji', null, '🔊') : picture(cd.it))); return cd; });
+      busy = false; } }, h('span.back', null, '⭐'), h('span.front', null, cd.s ? h('div.art.emoji', null, '🔊', sn(cd.it)) : picture(cd.it))); return cd; });
   stage.append(h('h1', null, 'Find the pairs'), h(`div.cards.mem.m${cards.length}`, null, cards.map(c => c.el))); ctx.hear(() => last && !busy && Sound.item(last)); intro(ctx, 'Find the pairs. Match the sound to the picture.');
 };
 // 3. Say it, then hear both voices. The child's recording is never saved.
@@ -146,7 +156,7 @@ const sayStep = it => (stage, done, ctx) => {
   async function finish() {
     if (state !== 'rec') return; set('wait'); let b; try { b = await Sound.finishRec(); } catch (e) { if (ctx.live()) { set('idle'); msg.textContent = micMessage(e); } return; }
     if (!b || !ctx.live()) return; drop(); mine = URL.createObjectURL(b); me.disabled = false; progOf(kid(), it.id).said++; const first = !starred; starred = true; if (first) ctx.star('You said it!', true); else saveKid(); msg.textContent = 'Listen to both!'; go.classList.add('hint');
-    set('idle'); if (first) await Sound.chime(); if (ctx.live() && state === 'idle' && await Sound.item(it) && ctx.live() && state === 'idle') Sound.playUrl(mine);
+    set('idle'); if (first) await ctx.cheer(); if (ctx.live() && state === 'idle' && await Sound.item(it) && ctx.live() && state === 'idle') Sound.playUrl(mine);
   }
   const go = nextBtn(() => { done(); drop(); });
   stage.append(h('h1', null, 'Say it'), h('div.say', null, picture(it), it.role === 'sound' ? null : h('p.shona', { lang: 'sn' }, it.shona)), msg, h('div.row.voices', null, grown, mic, me, go));
@@ -154,17 +164,17 @@ const sayStep = it => (stage, done, ctx) => {
 };
 // Thank-you clap
 const clapStep = it => (stage, done, ctx) => {
-  stage.append(h('h1', null, 'Clap to say thank you'), h('div.cards.n2', null, h('div.card', null, drawing('clapBoy'), h('span.cap', null, 'Boys')), h('div.card', null, drawing('clapGirl'), h('span.cap', null, 'Girls'))), h('p.cap', null, 'Make your hands a little cup.'), h('div.row', null, nextBtn(done)));
+  stage.append(h('h1', null, 'Clap to say thank you'), h('div.cards.n2', null, h('div.card', null, drawing('clapBoy'), h('span.cap', null, 'Boys')), h('div.card', null, drawing('clapGirl'), h('span.cap', null, 'Girls'))), sn(it), h('p.cap', null, 'Make your hands a little cup.'), h('div.row', null, nextBtn(done)));
   ctx.hear(() => Sound.item(it)); intro(ctx, 'Make your hands a little cup, and clap when you say thank you.', it);
 };
 // 4. Family challenge
 function challengeCard(l) {
   const items = l.challenge.items.map(id => State.items.find(i => i.id === id)).filter(i => i && isReady(i));
-  return [h('h1', null, '🏡 Family challenge'), h('p.challenge', null, l.challenge.text), h('div.row.voices', null, items.map(i => h('button.voice.wide', { onclick: () => Sound.item(i) }, h('span', null, '🔊'), i.english)))];
+  return [h('h1', null, '🏡 Family challenge'), h('p.challenge', null, l.challenge.text), h('div.row.voices', null, items.map(i => h('button.voice.wide', { onclick: () => Sound.item(i) }, h('span', null, '🔊'), i.english, sn(i))))];
 }
 const challengeStep = l => (stage, done, ctx) => { stage.append(...challengeCard(l), h('div.row', null, nextBtn(done))); const say = () => Sound.english(l.challenge.text); ctx.hear(say); say(); };
 function challengeScreen(l) {
-  show(h('div.session', null, h('header.top', null, h('button.round', { onclick: homeScreen, 'aria-label': 'Go home' }, '✕'), h('div.pitch.blank'), h('button.round', { onclick: () => Sound.english(l.challenge.text), 'aria-label': 'Hear it again' }, '🔊')),
+  show(h('div.session', null, h('header.top', null, h('button.round', { onclick: homeScreen, 'aria-label': 'Go home' }, '✕'), h('div.pitch.blank'), wordsBtn(), h('button.round', { onclick: () => Sound.english(l.challenge.text), 'aria-label': 'Hear it again' }, '🔊')),
     h('div.stage', null, ...challengeCard(l), h('div.row', null, h('button.go.text', { onclick: async () => { kid().challenges[l.n] = today(); await saveKid(); finishScreen(); } }, 'We did it!')))));
   Sound.english(l.challenge.text);
 }
@@ -184,7 +194,7 @@ const soundStep = s => async (stage, done, ctx) => {
   const w = wordFor(s), go = nextBtn(done); go.disabled = true; let n = 0;
   const say = async (it, el) => { const t = ++n; for (const x of [big, wc]) if (x) x.classList.toggle('right', x === el); await Sound.item(it); if (t !== n) return false; el.classList.remove('right'); return true; };
   const play = async () => { if (await say(s, big) && w && ctx.live()) { const t = n; await wait(250); if (t === n && ctx.live()) await say(w, wc); } };
-  const big = h('button.card', { onclick: play, 'aria-label': 'Hear the sound ' + s.shona }, picture(s)), wc = w && h('button.card', { onclick: () => say(w, wc), 'aria-label': w.english }, picture(w), h('span.cap', null, w.english));
+  const big = h('button.card', { onclick: play, 'aria-label': 'Hear the sound ' + s.shona }, picture(s)), wc = w && h('button.card', { onclick: () => say(w, wc), 'aria-label': w.english }, picture(w), sn(w), h('span.cap', null, w.english));
   stage.append(...[h('h1', null, 'Listen'), h('div.cards.n2', null, big, wc), h('div.row', null, go)]); ctx.hear(play);
   await Sound.english('Listen.'); if (ctx.live()) await play(); go.disabled = false;
 };
@@ -225,5 +235,5 @@ function runPractice() {
 }
 function finishScreen(won) {
   const c = kid(), bits = Array.from({ length: 24 }, (_, i) => h('i', { style: `left:${Math.random() * 100}%;animation-delay:${Math.random() * 1.5}s` }, [c.ball, '⭐', c.avatar][i % 3]));
-  show(h('div.confetti', { 'aria-hidden': 'true' }, bits), h('div.finish', null, h('div.icon', null, c.avatar), h('h1', null, 'Well done!'), won ? h('p.won', null, `You won ${won} ${won === 1 ? 'star' : 'stars'}!`) : null, won ? h('div.starrow', { 'aria-hidden': 'true' }, '⭐'.repeat(Math.min(won, 20))) : null, h('button.go', { onclick: homeScreen, 'aria-label': 'Home' }, '🏠'))); Sound.english('Well done!');
+  show(h('div.confetti', { 'aria-hidden': 'true' }, bits), h('div.finish', null, h('div.icon', null, c.avatar), h('h1', null, praiseItem() ? praiseItem().shona : 'Well done!'), won ? h('p.won', null, `You won ${won} ${won === 1 ? 'star' : 'stars'}!`) : null, won ? h('div.starrow', { 'aria-hidden': 'true' }, '⭐'.repeat(Math.min(won, 20))) : null, h('button.go', { onclick: homeScreen, 'aria-label': 'Home' }, '🏠'))); praiseItem() ? Sound.item(praiseItem()) : Sound.english('Well done!');
 }
