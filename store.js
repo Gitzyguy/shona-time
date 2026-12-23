@@ -1,0 +1,123 @@
+'use strict';
+// Everything is kept in this device's own storage (IndexedDB). Nothing is sent anywhere.
+const State = { items: [], children: [], cfg: {}, childId: null };
+const Store = (() => {
+  let db; const urls = new Map();
+  const open = () => new Promise((ok, no) => {
+    const r = indexedDB.open('shona-time', 1);
+    r.onupgradeneeded = () => { const d = r.result;
+      d.createObjectStore('items', { keyPath: 'id' }); d.createObjectStore('children', { keyPath: 'id' });
+      d.createObjectStore('media', { keyPath: 'key' }); d.createObjectStore('cfg', { keyPath: 'k' }); };
+    r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error);
+  });
+  // Run several writes as one all-or-nothing step.
+  const tx = (stores, fn) => new Promise((ok, no) => {
+    const t = db.transaction(stores, 'readwrite'); t.oncomplete = () => ok(); t.onerror = t.onabort = () => no(t.error || new Error('save failed'));
+    try { fn(n => t.objectStore(n)); } catch (e) { t.abort(); no(e); }
+  });
+  const get = (s, key) => new Promise((ok, no) => { const o = db.transaction(s).objectStore(s), r = key === undefined ? o.getAll() : o.get(key); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+  const forget = key => { const u = urls.get(key); if (u) { URL.revokeObjectURL(u); urls.delete(key); } };
+  const forgetAll = () => [...urls.keys()].forEach(forget);
+  const sort = () => State.items.sort((a, b) => a.lesson - b.lesson || a.order - b.order);
+  const S = {
+    async init() {
+      db = await open();
+      db.onversionchange = () => db.close();
+      State.items = await get('items'); State.children = await get('children');
+      for (const c of await get('cfg')) State.cfg[c.k] = c.v;
+      const done = State.cfg.seeded || [], fresh = LESSONS.map(l => l.n).filter(n => !done.includes(n));
+      if (fresh.length) {
+        const add = SEED.filter(s => fresh.includes(s.lesson)).map((s, i) => ({ ...s, order: i, checked: false, hasAudio: false, hasPhoto: false }));
+        const seeded = [...done, ...fresh];
+        await tx(['items', 'cfg'], o => { add.forEach(i => o('items').put(i)); o('cfg').put({ k: 'seeded', v: seeded }); });
+        State.items.push(...add); State.cfg.seeded = seeded;
+      }
+      sort();
+    },
+    async cfg(k, v) { await tx(['cfg'], o => o('cfg').put({ k, v })); State.cfg[k] = v; },
+    async saveItem(it) {
+      await tx(['items'], o => o('items').put(it));
+      const i = State.items.findIndex(x => x.id === it.id); if (i < 0) State.items.push(it); else State.items[i] = it; sort();
+    },
+    async deleteItem(id) {
+      await tx(['items', 'media'], o => { o('items').delete(id); o('media').delete('a:' + id); o('media').delete('p:' + id); });
+      forget('a:' + id); forget('p:' + id); State.items = State.items.filter(x => x.id !== id);
+    },
+    // kind: 'a' (audio) or 'p' (photo). blob null removes it.
+    async setMedia(it, kind, blob) {
+      const key = kind + ':' + it.id, buf = blob && await blob.arrayBuffer(), next = { ...it, [kind === 'a' ? 'hasAudio' : 'hasPhoto']: !!blob };
+      await tx(['items', 'media'], o => { blob ? o('media').put({ key, type: blob.type, buf }) : o('media').delete(key); o('items').put(next); });
+      forget(key); State.items[State.items.findIndex(x => x.id === it.id)] = next; return next;
+    },
+    async url(key) {
+      if (urls.has(key)) return urls.get(key);
+      const m = await get('media', key); if (!m) return null;
+      if (!urls.has(key)) urls.set(key, URL.createObjectURL(new Blob([m.buf], { type: m.type })));
+      return urls.get(key);
+    },
+    async saveChild(c) {
+      await tx(['children'], o => o('children').put(c));
+      const i = State.children.findIndex(x => x.id === c.id); if (i < 0) State.children.push(c); else State.children[i] = c;
+    },
+    async deleteChild(id) { await tx(['children'], o => o('children').delete(id)); State.children = State.children.filter(c => c.id !== id); },
+
+    async exportFile(full) {
+      const media = {};
+      for (const m of await get('media')) media[m.key] = { type: m.type, data: await b64(new Blob([m.buf])) };
+      const out = { app: 'shona-time', version: 1, kind: full ? 'full' : 'words', made: today(), seeded: State.cfg.seeded, items: State.items, media };
+      if (full) out.children = State.children;
+      return new File([JSON.stringify(out)], `shona-time-${full ? 'backup' : 'words'}-${today()}.json`, { type: 'application/json' });
+    },
+    // Reads and checks a file without changing anything.
+    async readFile(file) {
+      let d; try { d = JSON.parse(await file.text()); } catch { throw new Error('This is not a Shona Time file.'); }
+      if (!d || d.app !== 'shona-time' || !Array.isArray(d.items)) throw new Error('This is not a Shona Time file.');
+      if (d.version !== 1) throw new Error('This file was made by a newer version of the app. Close and reopen the app, then try again.');
+      const str = (v, n = 300) => typeof v === 'string' ? v.slice(0, n) : '', okId = v => typeof v === 'string' && /^[\w-]{1,60}$/.test(v), num = v => Number.isFinite(v) ? v : 0;
+      const media = [];
+      for (const [key, m] of Object.entries(d.media || {})) {
+        if (!/^[ap]:[\w-]{1,60}$/.test(key) || !m || !(key[0] === 'a' ? /^audio\/[\w.+-]+/ : /^image\/(jpeg|png|webp)$/).test(m.type)) continue;
+        try { const bin = atob(m.data), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); media.push({ key, type: m.type, buf: u.buffer }); }
+        catch { throw new Error('This file is damaged, so nothing was changed.'); }
+      }
+      const keys = new Set(media.map(m => m.key));
+      const items = d.items.filter(i => i && okId(i.id)).map((i, n) => ({ id: i.id, lesson: num(i.lesson) || 1, order: Number.isFinite(i.order) ? i.order : n, shona: str(i.shona), english: str(i.english), when: str(i.when), note: str(i.note, 1000),
+        who: ['friend', 'elder'].includes(i.who) ? i.who : 'any', art: ART.has(i.art) ? i.art : '', emoji: str(i.emoji, 16), clap: !!i.clap, checked: !!i.checked, hasAudio: keys.has('a:' + i.id), hasPhoto: keys.has('p:' + i.id) }));
+      const dates = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => /^[\w-]{1,20}$/.test(k)));
+      const children = d.kind === 'full' ? (d.children || []).filter(c => c && okId(c.id)).map(c => ({ id: c.id, name: str(c.name, 30), avatar: str(c.avatar, 16), ball: str(c.ball, 16), days: dates(c.days), lessons: dates(c.lessons), challenges: dates(c.challenges),
+        prog: Object.fromEntries(Object.entries(c.prog || {}).filter(([k, p]) => okId(k) && p).map(([k, p]) => [k, { box: Math.max(0, Math.min(5, num(p.box) | 0)), due: /^\d{4}-\d\d-\d\d$/.test(p.due) ? p.due : '', ok: num(p.ok), miss: num(p.miss), said: num(p.said), recent: (Array.isArray(p.recent) ? p.recent : []).slice(-6).map(x => x ? 1 : 0) }])) })) : null;
+      return { full: d.kind === 'full', made: str(d.made, 10), items, media, children, seeded: (Array.isArray(d.seeded) ? d.seeded : [1]).filter(Number.isInteger) };
+    },
+    async restore(d) {
+      const old = State.cfg.seeded || [], seeded = [...new Set([...d.seeded, ...(d.full ? [] : old.filter(n => d.seeded.includes(n)))])];
+      await tx(['items', 'media', 'children', 'cfg'], o => {
+        o('items').clear(); o('media').clear(); d.items.forEach(i => o('items').put(i)); d.media.forEach(m => o('media').put(m));
+        if (d.full) { o('children').clear(); d.children.forEach(c => o('children').put(c)); }
+        o('cfg').put({ k: 'seeded', v: seeded });
+      });
+      forgetAll(); State.items = d.items; if (d.full) State.children = d.children; State.cfg.seeded = seeded; sort();
+    },
+  };
+  const b64 = blob => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1] || ''); r.onerror = () => no(r.error); r.readAsDataURL(blob); });
+  return S;
+})();
+
+// Dates are local calendar days, written 2026-01-31.
+const dayStr = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const today = () => dayStr(new Date());
+const plusDays = n => { const d = new Date(); d.setDate(d.getDate() + n); return dayStr(d); };
+const weekDays = () => { const d = new Date(), back = (d.getDay() + 6) % 7; return Array.from({ length: 7 }, (_, i) => plusDays(i - back)); };
+
+// ---- What children may see, and when each word comes back ----
+const hasPicture = i => !!(i.hasPhoto || i.art || i.emoji);
+const isReady = i => i.checked && i.hasAudio && hasPicture(i);
+const readyItems = lesson => State.items.filter(i => isReady(i) && (!lesson || i.lesson === lesson));
+const GAP_DAYS = [0, 1, 2, 4, 8, 16];
+const blankProg = () => ({ box: 0, due: '', ok: 0, miss: 0, said: 0, recent: [] });
+const progOf = (c, id) => c.prog[id] || (c.prog[id] = blankProg());
+function mark(child, id, right) {
+  const p = progOf(child, id); p.recent = [...p.recent, right ? 1 : 0].slice(-6);
+  if (right) { p.ok++; if (!p.due || p.due <= today()) { p.box = Math.min(5, p.box + 1); p.due = plusDays(GAP_DAYS[p.box]); } }
+  else { p.miss++; p.box = 0; p.due = today(); }
+}
+const isHard = p => !!p && p.recent.filter(x => !x).length >= 2;
