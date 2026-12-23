@@ -11,6 +11,7 @@ const ART = (() => {
     girl: { kid: 1, top: '#f7b500', hair: `<path d="M-33-72a33 33 0 0 1 66 0q-12-16-33-16t-33 16z" fill="${INK}"/>${curls([[-26,-88,8],[-14,-95,8],[0,-98,8],[14,-95,8],[26,-88,8],...[-1,1].flatMap(m => [[m*30,-106,11],[m*42,-104,9],[m*21,-114,9],[m*33,-119,10],[m*44,-114,8]])])}<circle cx="-23" cy="-95" r="5" fill="#ff5c8a"/><circle cx="23" cy="-95" r="5" fill="#ff5c8a"/>`, extra: '<circle cx="0" cy="8" r="9" fill="#fff"/><circle cx="0" cy="8" r="4" fill="#ff5c8a"/>' },
     gogo: { top: '#1c8c84', hair: '<path d="M-35-76q-4-38 35-40 39 2 35 40-14-16-35-16t-35 16z" fill="#8e3b8c"/><path d="M-34-84q34-20 68 0" stroke="#ffd34d" stroke-width="6" fill="none"/><circle cx="26" cy="-112" r="12" fill="#a94fa6"/>', extra: '<path d="M-30-30q30 26 60 0" stroke="#ffd34d" stroke-width="6" fill="none"/>', glasses: 1 },
     amai: { top: '#c2417c', hair: `<path d="M-36-60q-8-46 36-46t36 46q-4-28-36-28t-36 28z" fill="${INK}"/><path d="M-33-84q33-16 66 0" stroke="#ffd34d" stroke-width="7" fill="none"/>`, extra: '<path d="M-22-32q22 24 44 0" stroke="#ffd34d" stroke-width="5" fill="none"/>' },
+    baba: { top: '#2f7d4f', hair: `<path d="M-32-72q-5-34 32-34t32 34q-5-14-12-17-20-6-40 0-7 3-12 17z" fill="${INK}"/>`, extra: '<path d="M-15-38L0-20 15-38" stroke="#fff" stroke-width="6" stroke-linejoin="round" fill="none"/><circle cy="-4" r="3" fill="#fff"/><circle cy="14" r="3" fill="#fff"/>' },
     sekuru: { top: '#3b5b92', hair: '<path d="M-38-84h76v-7h-76z" fill="#5e3d22"/><path d="M-27-90q0-32 27-30 27-2 27 30z" fill="#7b5230"/><path d="M-27-92h54v-7h-54z" fill="#f0c36a"/>', extra: '<path d="M0-34V90" stroke="#fff" stroke-width="5"/>', beard: 1 },
   };
   function person(kind, x, y, s, arm = 'down', flip) {
@@ -20,6 +21,7 @@ const ART = (() => {
       down: down(1) + down(-1),
       wave: down(-1) + `<g class="wave"><path d="M28-18L52-8 64-58" ${sk}/><circle cx="65" cy="-66" r="12" fill="${SK}"/></g><path d="M28-18L46-10" ${sl}/>`,
       give: `<path d="M-24-14L20 22 60 12" ${sk}/><path d="M26-16L62 6" ${sk}/><circle cx="66" cy="8" r="11" fill="${SK}"/><path d="M26-16L40-6" ${sl}/>`,
+      me: down(-1) + `<path d="M28-16L40 24 6 6" ${sk}/><path d="M28-16L37 10" ${sl}/><circle cx="2" cy="4" r="11" fill="${SK2}"/>`,
       clap: `<path d="M-28-16L-34 26-6 8" ${sk}/><path d="M28-16L34 26 6 8" ${sk}/><path d="M-28-16L-33 10M28-16L33 10" ${sl}/><rect x="-14" y="-18" width="13" height="32" rx="6" fill="${SK2}"/><rect x="1" y="-18" width="13" height="32" rx="6" fill="${SK}"/>`,
     }[arm];
     return `<g transform="translate(${x} ${y}) scale(${flip ? -s : s} ${s})">
@@ -38,7 +40,20 @@ const ART = (() => {
   const svg = (bg, floor, body, label) => `<svg viewBox="0 0 400 300" role="img" aria-label="${label}" preserveAspectRatio="xMidYMid slice"><rect width="400" height="300" fill="${bg}"/><ellipse cx="200" cy="310" rx="290" ry="75" fill="${floor}"/>${body}</svg>`;
   const glass = (x, y) => `<path d="M${x - 15} ${y - 24}h30l-4 46h-22z" fill="#eafaff" stroke="#4a90b8" stroke-width="3"/><path d="M${x - 13} ${y - 8}h26l-3 28h-20z" fill="#2fa4e7"/>`;
   const arrow = (x, y) => `<path d="M${x} ${y - 13}h70v-24l48 37-48 37v-24h-70z" fill="#17264a"/>`;
+  const heart = (x, y, s = 1) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 22C-34 0-26-24-11-24-3-24 0-17 0-13 0-17 3-24 11-24 26-24 34 0 0 22z" fill="#e8395b" stroke="#fff" stroke-width="3"/>`;
+  // A child, hand on chest, beside someone in their family.
+  const mine = (bg, floor, child, who, label) => svg(bg, floor, person(who, 270, 210, 1.3) + person(child, 105, 245, 1, 'me') + heart(180, 75, 1.3), label);
   const S = {
+    family: () => svg('#fff0a8', '#e8c64f', person('baba', 125, 190, 1.1) + person('amai', 275, 190, 1.1) + person('boy', 60, 260, .85) + person('girl', 200, 265, .85) + heart(200, 60, 1.1), 'A family'),
+    myamai: () => mine('#ffe0ec', '#e59ab8', 'boy', 'amai', 'A child with their mother'),
+    mybaba: () => mine('#a9dcf5', '#6cc070', 'girl', 'baba', 'A child with their father'),
+    mygogo: () => mine('#ffd2ad', '#e79a5b', 'boy', 'gogo', 'A child with their grandmother'),
+    mysekuru: () => mine('#c4ecc9', '#7fb97f', 'girl', 'sekuru', 'A child with their grandfather'),
+    mysibling: () => svg('#dccbf7', '#a98bd6', person('boy', 110, 220, 1.2, 'me') + person('girl', 290, 220, 1.2, 'me', 1) + heart(200, 60, 1.1), 'A brother and sister who love each other'),
+    siblings: () => svg('#fff0a8', '#e8c64f', person('boy', 135, 220, 1.3) + person('girl', 270, 220, 1.3), 'A brother and sister'),
+    amaiOne: () => svg('#ffe0ec', '#e59ab8', person('amai', 200, 225, 1.5), 'Mother'),
+    baba: () => svg('#a9dcf5', '#6cc070', person('baba', 200, 225, 1.5), 'Father'),
+    my: () => svg('#ffc4d3', '#e98ba4', person('girl', 200, 225, 1.45, 'me') + heart(325, 90, 1.5), 'A child pointing to themself'),
     mhoro: () => svg('#a9dcf5', '#6cc070', person('boy', 105, 215, 1.15, 'wave') + person('girl', 300, 215, 1.15, 'wave', 1) + bubble(200, 48, 84, '👋', 140, 100), 'Two friends waving'),
     mhoroi: () => svg('#ffd2ad', '#e79a5b', person('sekuru', 340, 185, 1.05) + person('gogo', 255, 200, 1.05) + person('girl', 85, 245, .95, 'wave') + bubble(105, 62, 84, '👋', 95, 122), 'A child waving to Gogo and Sekuru'),
     makadii: () => svg('#c4ecc9', '#7fb97f', person('sekuru', 295, 195, 1.2) + person('boy', 95, 240, 1) + bubble(130, 56, 130, '🙂❓', 105, 118), 'A child asking Sekuru how he is'),

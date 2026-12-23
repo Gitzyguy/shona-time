@@ -41,13 +41,19 @@ function homeScreen() {
   else if (lesson.length) add(drawing('friend'), 'Play today', runPractice, '.main', 'p');
   if (sounds.length >= 2) add(h('div.icon.abc', null, 'a e i'), 'Sounds', soundsScreen, '', 's');
   if (buildsFor(c).length) add(icon('🧩'), 'Build it', runBuild, '', 'b');
-  for (const l of lesson) { if (c.lessons[l.n] && !c.challenges[l.n]) add(icon('🏡'), 'Family challenge', () => challengeScreen(l), '.gold'); }
+  const todo = done.find(l => !c.challenges[l.n]); if (todo) add(icon('🏡'), 'Family challenge', () => challengeScreen(todo), '.gold');
   if (done.length) { const pool = done.flatMap(l => readyItems(l.n));
     if (pool.length >= 2) add(icon('🃏'), 'Pairs', () => runSession([{ t: 'mem', pool: ids(pool) }]));
     add(icon('🎤'), 'Say it', () => runSession(shuffle(pool).slice(0, 4).map(i => ({ t: 'say', id: i.id }))));
     if (next) add(icon('⭐'), 'Practise', runPractice, '', 'p');
-    for (const l of done) add(drawing(l.art), `Lesson ${l.n} again`, () => runLesson(l), '', 'l' + l.n); }
+    if (done.length > 1) add(icon('📚'), 'Lessons again', () => againScreen(done)); else add(drawing(done[0].art), `Lesson ${done[0].n} again`, () => runLesson(done[0]), '', 'l' + done[0].n); }
   show(top, h('div.tiles', null, tiles));
+}
+
+// Finished lessons, kept on one screen so the home screen stays small.
+function againScreen(done) {
+  show(h('div.session', null, h('header.top', null, h('button.round', { onclick: homeScreen, 'aria-label': 'Go home' }, '✕')),
+    h('div.stage', null, h('h1', null, 'Play a lesson again'), h('div.tiles', null, done.map(l => h('button.tile', { onclick: () => runLesson(l) }, drawing(l.art), h('b', null, `Lesson ${l.n}`)))))));
 }
 
 // ---- Sessions: a list of small steps with a ball rolling to the goal ----
@@ -126,7 +132,7 @@ function askCards(stage, ctx, done, { title, say, it, cards, onFirst, word }) {
 // 2a. Match the sound to the picture
 const findStep = (it, pool, n = 4) => (stage, done, ctx) => {
   const snd = it.role === 'sound';
-  const opts = shuffle([it, ...shuffle(pool.filter(x => x.id !== it.id)).slice(0, n - 1)]);
+  const opts = shuffle([it, ...shuffle(pool.filter(x => x.id !== it.id && x.english !== it.english)).slice(0, n - 1)]);
   askCards(stage, ctx, done, { title: snd ? 'Which sound?' : 'Find it', say: snd ? 'Listen. Which one do you hear?' : 'Listen. Find the picture.', it, word: !snd, cards: opts.map(o => ({ right: o.id === it.id, pic: picture(o), cap: snd ? '' : o.english, label: snd ? o.shona : o.english })),
     onFirst: ok => { mark(kid(), it.id, ok); saveKid(); if (!ok) ctx.requeue(it, pool); } });
 };
@@ -220,7 +226,7 @@ const partsOf = id => ((BUILDS.find(b => b.whole === id) || {}).parts || []).map
 const plain = t => t.toLowerCase().replace(/[^\p{L}' ]/gu, '').replace(/\s+/g, ' ').trim();
 // If a parent rewords the phrase or a piece, they may no longer join up, so check the words themselves.
 const joins = b => { const its = [b.whole, ...b.parts].map(id => State.items.find(i => i.id === id)); return !its.every(Boolean) || plain(its[0].shona) === plain(its.slice(1).map(i => i.shona).join(' ')); };
-const brokenBuilds = () => BUILDS.filter(b => !joins(b)).map(b => State.items.find(i => i.id === b.whole).shona);
+const brokenBuilds = n => BUILDS.filter(b => !joins(b) && (SEED.find(s => s.id === b.parts[0]) || {}).lesson === n).map(b => State.items.find(i => i.id === b.whole).shona);
 const readyBuilds = () => BUILDS.filter(b => readyId(b.whole) && b.parts.every(readyId) && joins(b));
 const buildsFor = c => readyBuilds().filter(b => c.lessons[readyId(b.whole).lesson]);
 const apartStep = w => async (stage, done, ctx) => {
@@ -232,8 +238,9 @@ const apartStep = w => async (stage, done, ctx) => {
   await Sound.english('Listen.'); if (ctx.live()) await play(); go.disabled = false;
 };
 // n: how many cards to choose from. With 3, one belongs to a different phrase.
+// Two words that mean the same (vangu and yangu) are never offered together, as their cards look alike.
 const buildStep = (w, n = 2) => (stage, done, ctx) => {
-  const parts = partsOf(w.id), extra = shuffle(readyItems(91).filter(i => !parts.includes(i))).slice(0, Math.max(0, n - parts.length)), hear = () => Sound.item(w);
+  const parts = partsOf(w.id), extra = shuffle(readyItems(parts[0].lesson).filter(i => !parts.some(p => p.english === i.english))).slice(0, Math.max(0, n - parts.length)), hear = () => Sound.item(w);
   let at = 0, clean = true, over = false; const slots = parts.map((_, i) => h('div.slot', null, String(i + 1)));
   const opts = shuffle([...parts, ...extra]), els = opts.map(o => { const el = h('button.card', { 'aria-label': o.english, onclick: async () => {
     if (over || el.disabled) return;
@@ -246,9 +253,11 @@ const buildStep = (w, n = 2) => (stage, done, ctx) => {
   stage.append(h('h1', null, 'Build it'), h('div.slots', null, slots), h(`div.cards.pieces.n${opts.length}`, null, els)); ctx.hear(hear); intro(ctx, 'Listen. Tap the words in order.', w);
 };
 function runBuild() {
-  const list = buildsFor(kid()), steps = []; if (!list.length) return homeScreen();
-  const pool = list.flatMap(b => b.parts);
-  for (const b of list) { steps.push({ t: 'apart', id: b.whole }); shuffle(b.parts).forEach(id => steps.push({ t: 'find', id, pool, n: Math.min(3, pool.length) })); steps.push({ t: 'build', id: b.whole, n: 2 }); }
+  const c = kid(), all = buildsFor(c), steps = []; if (!all.length) return homeScreen();
+  // Three phrases a game: ones never built first, then the least known.
+  const rank = b => b.parts.every(id => c.prog[id]) ? 1 + progOf(c, b.whole).box : 0;
+  const list = all.length > 3 ? shuffle(all).sort((a, b) => rank(a) - rank(b)).slice(0, 3) : all, pool = [...new Set(list.flatMap(b => b.parts))], asked = new Set();
+  for (const b of list) { steps.push({ t: 'apart', id: b.whole }); shuffle(b.parts).filter(id => !asked.has(id) && asked.add(id)).forEach(id => steps.push({ t: 'find', id, pool, n: Math.min(3, pool.length) })); steps.push({ t: 'build', id: b.whole, n: 2 }); }
   shuffle(list).forEach(b => steps.push({ t: 'build', id: b.whole, n: 3 })); list.forEach(b => steps.push({ t: 'say', id: b.whole }));
   runSession(steps, 'b');
 }
@@ -257,6 +266,7 @@ function runLesson(l) {
   const items = readyItems(l.n), steps = [], S = (t, id, pool, n) => steps.push({ t, ...(id && { id }), ...(pool && { pool: ids(pool) }), ...(n && { n }) });
   items.forEach((it, i) => { S('learn', it.id); // after every two new words, a quick easy check
     if (i % 2 === 1) S('find', items[i - (Math.random() * 2 | 0)].id, items.slice(0, i + 1), Math.min(3, i + 1)); });
+  for (const b of readyBuilds().filter(b => (l.apart || []).includes(b.whole))) { S('apart', b.whole); S('build', b.whole, null, 2); }
   const thanks = items.find(i => i.clap); if (thanks) S('clap', thanks.id);
   if (items.some(i => i.who === 'friend') && items.some(i => i.who === 'elder')) shuffle([items.find(i => i.who === 'friend'), items.find(i => i.who === 'elder')]).forEach(i => S('who', i.id));
   S('mem', '', items); shuffle(items).slice(0, 3).forEach(i => S('find', i.id, items));
