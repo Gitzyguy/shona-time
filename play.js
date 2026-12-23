@@ -40,6 +40,7 @@ function homeScreen() {
   if (next) add(drawing(next.art), `Lesson ${next.n}`, () => runLesson(next), '.main', 'l' + next.n);
   else if (lesson.length) add(drawing('friend'), 'Play today', runPractice, '.main', 'p');
   if (sounds.length >= 2) add(h('div.icon.abc', null, 'a e i'), 'Sounds', soundsScreen, '', 's');
+  if (buildsFor(c).length) add(icon('🧩'), 'Build it', runBuild, '', 'b');
   for (const l of lesson) { if (c.lessons[l.n] && !c.challenges[l.n]) add(icon('🏡'), 'Family challenge', () => challengeScreen(l), '.gold'); }
   if (done.length) { const pool = done.flatMap(l => readyItems(l.n));
     if (pool.length >= 2) add(icon('🃏'), 'Pairs', () => runSession([{ t: 'mem', pool: ids(pool) }]));
@@ -56,10 +57,12 @@ const MAKE = {
   learn: s => learnStep(readyId(s.id)), find: s => findStep(readyId(s.id), s.pool.map(readyId).filter(Boolean), s.n), who: s => whoStep(readyId(s.id)),
   mem: s => memoryStep(s.pool.map(readyId).filter(Boolean)), say: s => sayStep(readyId(s.id)), clap: s => clapStep(readyId(s.id)),
   chal: s => challengeStep(LESSONS.find(l => l.n === s.n)), snd: s => soundStep(readyId(s.id)), start: s => startStep(readyId(s.id), readySounds()),
+  apart: s => apartStep(readyId(s.id)), build: s => buildStep(readyId(s.id), s.n),
 };
 // A step can only run if its words are still there: a parent may have changed them since.
 function canRun(s) {
   const it = s.id ? readyId(s.id) : null; if (!MAKE[s.t] || (s.id && !it) || (s.pool && s.pool.filter(readyId).length < 2)) return false;
+  if (s.t === 'apart' || s.t === 'build') return readyBuilds().some(b => b.whole === s.id);
   return s.t === 'who' ? it.who !== 'any' : s.t === 'chal' ? LESSONS.some(l => l.n === s.n) : s.t === 'start' ? readySounds().length > 1 && readySounds().some(x => x.vowel === it.vowel) : true;
 }
 // The unfinished game saved under this key, if any. Daily practice starts fresh each day.
@@ -68,7 +71,7 @@ function savedPlan(key) {
   const before = r.steps.slice(0, r.i).filter(canRun), after = r.steps.slice(r.i).filter(canRun);
   return after.length && before.length ? { i: before.length, won: r.won, steps: [...before, ...after] } : null;
 }
-// key: where to save the child's place ('l1', 's', 'p'). Short games have none.
+// key: where to save the child's place ('l1', 's', 'p', 'b'). Short games have none.
 function runSession(fresh, key, onFinish) {
   const c = kid(), saved = key && savedPlan(key), steps = saved ? saved.steps : fresh; let i = saved ? saved.i : 0, won = saved ? saved.won : 0, sitting = 0; const missed = new Set();
   const place = () => { if (key) (c.resume = c.resume || {})[key] = { at: today(), i, won, steps }; };
@@ -212,6 +215,44 @@ function runSounds() {
   runSession(steps, 's', c => { c.lessons[0] = c.lessons[0] || today(); });
 }
 
+// ---- Build it: a known phrase is heard whole, taken apart, then put back together ----
+const partsOf = id => ((BUILDS.find(b => b.whole === id) || {}).parts || []).map(readyId).filter(Boolean);
+const plain = t => t.toLowerCase().replace(/[^\p{L}' ]/gu, '').replace(/\s+/g, ' ').trim();
+// If a parent rewords the phrase or a piece, they may no longer join up, so check the words themselves.
+const joins = b => { const its = [b.whole, ...b.parts].map(id => State.items.find(i => i.id === id)); return !its.every(Boolean) || plain(its[0].shona) === plain(its.slice(1).map(i => i.shona).join(' ')); };
+const brokenBuilds = () => BUILDS.filter(b => !joins(b)).map(b => State.items.find(i => i.id === b.whole).shona);
+const readyBuilds = () => BUILDS.filter(b => readyId(b.whole) && b.parts.every(readyId) && joins(b));
+const buildsFor = c => readyBuilds().filter(b => c.lessons[readyId(b.whole).lesson]);
+const apartStep = w => async (stage, done, ctx) => {
+  const go = nextBtn(done); go.disabled = true; let n = 0;
+  const say = async (it, el) => { const t = ++n; for (const x of els) x.classList.toggle('right', x === el); await Sound.item(it); if (t !== n || !ctx.live()) return false; el.classList.remove('right'); return true; };
+  const its = [...partsOf(w.id), w], els = its.map(it => h('button.card', { 'aria-label': it.english, onclick: () => say(it, els[its.indexOf(it)]) }, picture(it), sn(it), h('span.cap', null, it.english)));
+  const last = els.length - 1, play = async () => { for (const i of [last, ...els.keys()]) { if (!await say(its[i], els[i])) return; const t = n; await wait(350); if (t !== n || !ctx.live()) return; } };
+  stage.append(h('h1', null, 'Listen'), h('div.eq', null, els.flatMap((e, i) => i ? [h('span.sign', { 'aria-hidden': 'true' }, i === last ? '=' : '+'), e] : [e])), h('div.row', null, go)); ctx.hear(play);
+  await Sound.english('Listen.'); if (ctx.live()) await play(); go.disabled = false;
+};
+// n: how many cards to choose from. With 3, one belongs to a different phrase.
+const buildStep = (w, n = 2) => (stage, done, ctx) => {
+  const parts = partsOf(w.id), extra = shuffle(readyItems(91).filter(i => !parts.includes(i))).slice(0, Math.max(0, n - parts.length)), hear = () => Sound.item(w);
+  let at = 0, clean = true, over = false; const slots = parts.map((_, i) => h('div.slot', null, String(i + 1)));
+  const opts = shuffle([...parts, ...extra]), els = opts.map(o => { const el = h('button.card', { 'aria-label': o.english, onclick: async () => {
+    if (over || el.disabled) return;
+    if (o !== parts[at]) { clean = false; el.classList.add('nudge'); els[opts.indexOf(parts[at])].classList.add('hint'); await wait(300); el.classList.remove('nudge'); if (!over && ctx.live()) hear(); return; }
+    slots[at].replaceChildren(picture(o), sn(o)); slots[at].classList.add('full'); el.disabled = true; el.classList.add('used'); el.classList.remove('hint');
+    if (++at < parts.length) return Sound.item(o);
+    over = true; mark(kid(), w.id, clean); ctx.star('You built it!', true); slots.forEach(s => s.classList.add('done'));
+    await Sound.item(o); if (ctx.live()) await ctx.cheer(); if (ctx.live()) await Sound.item(w); if (ctx.live()) { await wait(500); done(); }
+  } }, picture(o), sn(o), h('span.cap', null, o.english)); return el; });
+  stage.append(h('h1', null, 'Build it'), h('div.slots', null, slots), h(`div.cards.pieces.n${opts.length}`, null, els)); ctx.hear(hear); intro(ctx, 'Listen. Tap the words in order.', w);
+};
+function runBuild() {
+  const list = buildsFor(kid()), steps = []; if (!list.length) return homeScreen();
+  const pool = list.flatMap(b => b.parts);
+  for (const b of list) { steps.push({ t: 'apart', id: b.whole }); shuffle(b.parts).forEach(id => steps.push({ t: 'find', id, pool, n: Math.min(3, pool.length) })); steps.push({ t: 'build', id: b.whole, n: 2 }); }
+  shuffle(list).forEach(b => steps.push({ t: 'build', id: b.whole, n: 3 })); list.forEach(b => steps.push({ t: 'say', id: b.whole }));
+  runSession(steps, 'b');
+}
+
 function runLesson(l) {
   const items = readyItems(l.n), steps = [], S = (t, id, pool, n) => steps.push({ t, ...(id && { id }), ...(pool && { pool: ids(pool) }), ...(n && { n }) });
   items.forEach((it, i) => { S('learn', it.id); // after every two new words, a quick easy check
@@ -229,6 +270,8 @@ function runPractice() {
   const pick = shuffle(pool).sort((a, b) => rank(a) - rank(b)).slice(0, 6), steps = [], S = (t, id, pool, n) => steps.push({ t, ...(id && { id }), ...(pool && { pool: ids(pool) }), ...(n && { n }) });
   pick.forEach(i => i.who !== 'any' && Math.random() < .4 ? S('who', i.id) : S('find', i.id, pool));
   S('mem', '', [...pick, ...pool.filter(i => !pick.includes(i))].slice(0, 4)); pick.slice(0, 3).forEach(i => S('say', i.id)); pick.slice(0, 3).forEach(i => S('find', i.id, pool));
+  // Once a phrase has been built in the game, the least known one is built again in daily practice.
+  const built = buildsFor(c).filter(b => b.parts.every(id => c.prog[id])).sort((a, b) => progOf(c, a.whole).box - progOf(c, b.whole).box)[0]; if (built) steps.push({ t: 'build', id: built.whole, n: 3 });
   // Once the sounds game has been played, a couple of due vowels join daily practice.
   if (c.lessons[0]) { const all = readySounds(); if (all.length >= 2) shuffle(all).filter(s => { const p = c.prog[s.id]; return !p || !p.due || p.due <= today(); }).slice(0, 2).forEach(s => S('find', s.id, all)); }
   runSession(steps, 'p');

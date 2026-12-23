@@ -11,12 +11,20 @@ const LESSONS = [
 const SOUNDS = { n: 0, title: 'Sounds: a e i o u' };
 // Praise is not taught or tested: it plays in the parent's voice after right answers.
 const PRAISE = { n: 90, title: 'Praise' };
-const GROUPS = [...LESSONS, SOUNDS, PRAISE];
+// Build it: phrases the child already knows, taken apart and put back together.
+// The whole phrase is the lesson's own item; the pieces are group 91.
+const PIECES = { n: 91, title: 'Build it: the pieces' };
+const BUILDS = [{ whole: 'l1-ndiripo', parts: ['b-ndiripo', 'b-makadiiwo'] }, { whole: 'l1-mvura', parts: ['b-ndokumbirawo', 'b-mvura'] }];
+const GROUPS = [...LESSONS, SOUNDS, PIECES, PRAISE];
 const vowelPair = (v, like, word, english, note) => [
   { id: 's-' + v, lesson: 0, vowel: v, role: 'sound', shona: v, english: like, who: 'any', art: '', when: 'Say just the sound, short and clear.', note },
   { id: 's-' + v + '-word', lesson: 0, vowel: v, role: 'word', shona: word, english, who: 'any', art: word, when: 'Example word for the sound "' + v + '".', note: '' },
 ];
 const SEED = [
+  { id: 'b-ndiripo', lesson: 91, shona: 'Ndiripo', english: 'I am fine', who: 'any', art: 'fine', when: 'First half of "Ndiripo, makadiiwo?".', note: '' },
+  { id: 'b-makadiiwo', lesson: 91, shona: 'Makadiiwo?', english: 'And you?', who: 'elder', art: 'andyou', when: 'Second half of "Ndiripo, makadiiwo?". To an elder, or to several people.', note: 'To a friend it would be "Wakadiiwo?".' },
+  { id: 'b-ndokumbirawo', lesson: 91, shona: 'Ndokumbirawo', english: 'Please may I have', who: 'any', art: 'ask', when: 'First half of "Ndokumbirawo mvura". Later it goes in front of other food and drink words.', note: 'Please confirm this is the form you want. The longer form is "Ndinokumbirawo".' },
+  { id: 'b-mvura', lesson: 91, shona: 'Mvura', english: 'Water', who: 'any', art: 'water', when: 'Second half of "Ndokumbirawo mvura".', note: '' },
   { id: 'x-wagona', lesson: 90, shona: 'Wagona!', english: 'Well done!', who: 'friend', art: '', emoji: '🌟', when: 'The app plays this when a child gets something right. Say it with a smile!', note: '' },
   ...vowelPair('a', 'like a in father', 'amai', 'mother', ''),
   ...vowelPair('e', 'like e in bed', 'enda', 'go', 'The English comparison is only approximate.'),

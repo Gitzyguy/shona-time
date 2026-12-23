@@ -27,7 +27,7 @@ function wordsTab() {
   const out = [h('p.status', null, h('b', null, `${ready} of ${its.length} words are ready for the children. `), 'A word shows only when it has a picture, your recording, and a Checked tick.')];
   if (!State.children.length) out.push(h('button.btn.primary', { onclick: () => { tab = 'kids'; parentHome(); } }, 'Next: add the children'));
   out.push(h('div.row.left', null, missing.length ? h('button.btn.primary', { onclick: () => recordQueue(missing.map(i => i.id)) }, `🎤 Record ${missing.length} missing`) : null, h('button.btn', { onclick: () => editScreen(null) }, '＋ Add a word')));
-  for (const l of GROUPS) out.push(h('h2', null, l.n ? `Lesson ${l.n}: ${l.title}` : l.title), h('div.list', null, its.filter(i => i.lesson === l.n).map(wordRow)));
+  for (const l of GROUPS) out.push(h('h2', null, LESSONS.includes(l) ? `Lesson ${l.n}: ${l.title}` : l.title), l === PIECES && h('p', null, 'Record these the way you would say each word on its own. The game appears for a child who has finished the lesson.', brokenBuilds().map(t => h('small.note', null, `⚠️ The pieces no longer match "${t}", so that one is hidden from the children.`))), h('div.list', null, its.filter(i => i.lesson === l.n).map(wordRow)));
   return h('section', null, out);
 }
 function wordRow(it) {
