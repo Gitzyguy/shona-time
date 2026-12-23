@@ -6,6 +6,7 @@ const ART = (() => {
     boy: { top: '#e8452c', hair: `<path d="M-33-74a33 33 0 0 1 66 0q-6-14-33-15t-33 15z" fill="${INK}"/>`, extra: '<text y="22" text-anchor="middle" font-size="30" font-weight="800" fill="#fff" font-family="sans-serif">10</text>' },
     girl: { top: '#f7b500', hair: `<circle cx="-28" cy="-101" r="17" fill="${INK}"/><circle cx="28" cy="-101" r="17" fill="${INK}"/><path d="M-33-74a33 33 0 0 1 66 0q-14-17-33-17t-33 17z" fill="${INK}"/><circle cx="-22" cy="-91" r="5" fill="#ff5c8a"/><circle cx="22" cy="-91" r="5" fill="#ff5c8a"/>`, extra: '<circle cx="0" cy="8" r="9" fill="#fff"/><circle cx="0" cy="8" r="4" fill="#ff5c8a"/>' },
     gogo: { top: '#1c8c84', hair: '<path d="M-35-76q-4-38 35-40 39 2 35 40-14-16-35-16t-35 16z" fill="#8e3b8c"/><path d="M-34-84q34-20 68 0" stroke="#ffd34d" stroke-width="6" fill="none"/><circle cx="26" cy="-112" r="12" fill="#a94fa6"/>', extra: '<path d="M-30-30q30 26 60 0" stroke="#ffd34d" stroke-width="6" fill="none"/>', glasses: 1 },
+    amai: { top: '#c2417c', hair: `<path d="M-36-60q-8-46 36-46t36 46q-4-28-36-28t-36 28z" fill="${INK}"/><path d="M-33-84q33-16 66 0" stroke="#ffd34d" stroke-width="7" fill="none"/>`, extra: '<path d="M-22-32q22 24 44 0" stroke="#ffd34d" stroke-width="5" fill="none"/>' },
     sekuru: { top: '#3b5b92', hair: '<path d="M-38-84h76v-7h-76z" fill="#5e3d22"/><path d="M-27-90q0-32 27-30 27-2 27 30z" fill="#7b5230"/><path d="M-27-92h54v-7h-54z" fill="#f0c36a"/>', extra: '<path d="M0-34V90" stroke="#fff" stroke-width="5"/>', beard: 1 },
   };
   function person(kind, x, y, s, arm = 'down', flip) {
@@ -32,6 +33,7 @@ const ART = (() => {
   const bubble = (x, y, w, txt, tx, ty) => `<path d="M${x - 14} ${y + 20}L${tx} ${ty}L${x + 14} ${y + 20}z" fill="#fff"/><rect x="${x - w / 2}" y="${y - 34}" width="${w}" height="66" rx="30" fill="#fff"/><text x="${x}" y="${y + 14}" text-anchor="middle" font-size="42">${txt}</text>`;
   const svg = (bg, floor, body, label) => `<svg viewBox="0 0 400 300" role="img" aria-label="${label}" preserveAspectRatio="xMidYMid slice"><rect width="400" height="300" fill="${bg}"/><ellipse cx="200" cy="310" rx="290" ry="75" fill="${floor}"/>${body}</svg>`;
   const glass = (x, y) => `<path d="M${x - 15} ${y - 24}h30l-4 46h-22z" fill="#eafaff" stroke="#4a90b8" stroke-width="3"/><path d="M${x - 13} ${y - 8}h26l-3 28h-20z" fill="#2fa4e7"/>`;
+  const arrow = (x, y) => `<path d="M${x} ${y - 13}h70v-24l48 37-48 37v-24h-70z" fill="#17264a"/>`;
   const S = {
     mhoro: () => svg('#a9dcf5', '#6cc070', person('boy', 105, 215, 1.15, 'wave') + person('girl', 300, 215, 1.15, 'wave', 1) + bubble(200, 48, 84, '👋', 140, 100), 'Two friends waving'),
     mhoroi: () => svg('#ffd2ad', '#e79a5b', person('sekuru', 340, 185, 1.05) + person('gogo', 255, 200, 1.05) + person('girl', 85, 245, .95, 'wave') + bubble(105, 62, 84, '👋', 95, 122), 'A child waving to Gogo and Sekuru'),
@@ -39,6 +41,11 @@ const ART = (() => {
     ndiripo: () => svg('#dccbf7', '#a98bd6', person('girl', 125, 220, 1.2) + person('gogo', 330, 225, 1.05) + bubble(235, 50, 150, '👍❓', 165, 105), 'A child saying I am fine, and you'),
     mvura: () => svg('#fff0a8', '#e8c64f', person('boy', 90, 235, 1.05, 'give') + person('gogo', 310, 205, 1.15, 'give', 1) + glass(220, 208) + bubble(130, 52, 84, '💧', 100, 120), 'A child asking Gogo for a glass of water'),
     maita: () => svg('#ffc4d3', '#e98ba4', person('girl', 95, 235, 1.05, 'clap') + person('sekuru', 310, 200, 1.15, 'give', 1) + '<text x="212" y="222" text-anchor="middle" font-size="58">🏀</text>' + bubble(120, 50, 84, '👏', 100, 112), 'A child clapping to thank Sekuru for a ball'),
+    amai: () => svg('#ffe0ec', '#e59ab8', person('amai', 235, 215, 1.35) + person('girl', 105, 250, .9), 'A mother with her child'),
+    enda: () => svg('#c4ecc9', '#7fb97f', person('boy', 120, 220, 1.2, 'wave') + arrow(225, 130), 'A child going away'),
+    uya: () => svg('#ffd2ad', '#e79a5b', person('gogo', 85, 215, 1.15, 'wave') + person('girl', 335, 245, .95) + `<g transform="translate(400 0) scale(-1 1)">${arrow(125, 130)}</g>`, 'Gogo calling a child to come'),
+    imba: () => svg('#a9dcf5', '#6cc070', '<path d="M110 140h180v130H110z" fill="#f3d9a4"/><path d="M80 148L200 48l120 100z" fill="#b5532a"/><path d="M178 190h46v80h-46z" fill="#6d3f20"/><circle cx="215" cy="232" r="4" fill="#ffd34d"/><path d="M130 168h34v34h-34zM240 168h34v34h-34z" fill="#eafaff" stroke="#6d3f20" stroke-width="5"/>', 'A house'),
+    ona: () => svg('#fff0a8', '#e8c64f', person('girl', 130, 220, 1.3) + bubble(285, 90, 100, '👀', 190, 125), 'A child looking'),
     friend: () => svg('#a9dcf5', '#6cc070', person('boy', 200, 215, 1.5), 'A friend'),
     gogo: () => svg('#ffd2ad', '#e79a5b', person('gogo', 200, 225, 1.5), 'Gogo'),
     sekuru: () => svg('#c4ecc9', '#7fb97f', person('sekuru', 200, 225, 1.5), 'Sekuru'),

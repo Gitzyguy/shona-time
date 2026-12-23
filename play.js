@@ -16,12 +16,14 @@ function homeScreen() {
   const week = weekDays(), n = week.filter(d => c.days[d]).length;
   const top = h('header.top', null, h('button.me', { onclick: whoScreen, 'aria-label': `${c.name}. Change player` }, h('span', null, c.avatar), c.name),
     h('div.week', { role: 'img', 'aria-label': `${n} practice days this week` }, Array.from({ length: Math.max(5, n) }, (_, i) => h(i < n ? 'span.on' : 'span', null, c.ball))), lockBtn());
-  if (!lesson.length) return show(top, h('div.empty', null, drawing('gogo'), h('h1', null, 'Not ready yet'), h('p', null, 'Ask your grown-up to record the words.')));
+  const sounds = readySounds();
+  if (!lesson.length && sounds.length < 2) return show(top, h('div.empty', null, drawing('gogo'), h('h1', null, 'Not ready yet'), h('p', null, 'Ask your grown-up to record the words.')));
   const tiles = [], add = (pic, label, fn, cls = '') => tiles.push(h('button.tile' + cls, { onclick: fn }, pic, h('b', null, label)));
   const done = lesson.filter(l => c.lessons[l.n]), icon = t => h('div.icon', null, t);
   const next = lesson.find(l => !c.lessons[l.n]);
   if (next) add(drawing(next.art), `Lesson ${next.n}`, () => runLesson(next), '.main');
-  else add(drawing('friend'), 'Play today', runPractice, '.main');
+  else if (lesson.length) add(drawing('friend'), 'Play today', runPractice, '.main');
+  if (sounds.length >= 2) add(h('div.icon.abc', null, 'a e i'), 'Sounds', soundsScreen);
   for (const l of lesson) { if (c.lessons[l.n] && !c.challenges[l.n]) add(icon('🏡'), 'Family challenge', () => challengeScreen(l), '.gold'); }
   if (done.length) { const pool = done.flatMap(l => readyItems(l.n));
     if (pool.length >= 2) add(icon('🃏'), 'Pairs', () => runSession([{ run: memoryStep(pool) }], 'home'));
@@ -74,8 +76,9 @@ function askCards(stage, ctx, done, { title, say, it, cards, onFirst }) {
 
 // 2a. Match the sound to the picture
 const findStep = (it, pool, n = 4) => (stage, done, ctx) => {
+  const snd = it.role === 'sound';
   const opts = shuffle([it, ...shuffle(pool.filter(x => x.id !== it.id)).slice(0, n - 1)]);
-  askCards(stage, ctx, done, { title: 'Find it', say: 'Listen. Find the picture.', it, cards: opts.map(o => ({ right: o.id === it.id, pic: picture(o), cap: o.english, label: o.english })),
+  askCards(stage, ctx, done, { title: snd ? 'Which sound?' : 'Find it', say: snd ? 'Listen. Which one do you hear?' : 'Listen. Find the picture.', it, cards: opts.map(o => ({ right: o.id === it.id, pic: picture(o), cap: snd ? '' : o.english, label: snd ? o.shona : o.english })),
     onFirst: ok => { mark(kid(), it.id, ok); saveKid(); if (!ok) ctx.requeue(it, pool); } });
 };
 // 2b. Respect: is this for a friend, or for Gogo or Sekuru?
@@ -110,7 +113,7 @@ const sayStep = it => (stage, done, ctx) => {
     set('idle'); if (await Sound.item(it) && ctx.live() && state === 'idle') Sound.playUrl(mine);
   }
   const go = nextBtn(() => { done(); drop(); });
-  stage.append(h('h1', null, 'Say it'), h('div.say', null, picture(it), h('p.shona', { lang: 'sn' }, it.shona)), msg, h('div.row.voices', null, grown, mic, me, go));
+  stage.append(h('h1', null, 'Say it'), h('div.say', null, picture(it), it.role === 'sound' ? null : h('p.shona', { lang: 'sn' }, it.shona)), msg, h('div.row.voices', null, grown, mic, me, go));
   ctx.hear(() => state === 'idle' && Sound.item(it)); intro(ctx, 'Now you say it.', it);
 };
 // Thank-you clap
@@ -130,6 +133,39 @@ function challengeScreen(l) {
   Sound.english(l.challenge.text);
 }
 
+// ---- Vowel sounds ----
+const readySounds = () => readyItems(0).filter(i => i.role === 'sound');
+const wordFor = s => readyItems(0).find(i => i.role === 'word' && i.vowel === s.vowel);
+function soundsScreen() {
+  let turn = 0;
+  const board = h('div.cards.board', null, readySounds().map(s => { const b = h('button.card', { 'aria-label': s.shona, onclick: async () => { const t = ++turn; for (const x of board.children) x.classList.toggle('right', x === b); await Sound.item(s); if (t === turn) b.classList.remove('right'); } }, picture(s)); return b; }));
+  show(h('div.session', null, h('header.top', null, h('button.round', { onclick: homeScreen, 'aria-label': 'Go home' }, '✕')),
+    h('div.stage', null, h('h1', null, 'Tap a sound'), board, h('div.row', null, h('button.go.text', { onclick: runSounds }, 'Play ➜')))));
+  Sound.english('Tap a sound to hear it.');
+}
+// Hear the vowel, then a word that starts with it
+const soundStep = s => async (stage, done, ctx) => {
+  const w = wordFor(s), go = nextBtn(done); go.disabled = true; let n = 0;
+  const say = async (it, el) => { const t = ++n; for (const x of [big, wc]) if (x) x.classList.toggle('right', x === el); await Sound.item(it); if (t !== n) return false; el.classList.remove('right'); return true; };
+  const play = async () => { if (await say(s, big) && w && ctx.live()) { const t = n; await wait(250); if (t === n && ctx.live()) await say(w, wc); } };
+  const big = h('button.card', { onclick: play, 'aria-label': 'Hear the sound ' + s.shona }, picture(s)), wc = w && h('button.card', { onclick: () => say(w, wc), 'aria-label': w.english }, picture(w), h('span.cap', null, w.english));
+  stage.append(...[h('h1', null, 'Listen'), h('div.cards.n2', null, big, wc), h('div.row', null, go)]); ctx.hear(play);
+  await Sound.english('Listen.'); if (ctx.live()) await play(); go.disabled = false;
+};
+const startStep = (w, sounds) => (stage, done, ctx) => {
+  const right = sounds.find(s => s.vowel === w.vowel);
+  askCards(stage, ctx, done, { title: 'What does it start with?', say: 'Listen. Which sound does it start with?', it: w, cards: shuffle([right, ...shuffle(sounds.filter(s => s !== right)).slice(0, 2)]).map(s => ({ right: s === right, pic: picture(s), label: s.shona })),
+    onFirst: ok => { mark(kid(), w.id, ok); saveKid(); } });
+};
+function runSounds() {
+  const all = readySounds(), steps = [], S = run => steps.push({ run }); if (all.length < 2) return homeScreen();
+  all.forEach((s, i) => { S(soundStep(s)); if (i % 2 === 1) S(findStep(all[i - (Math.random() * 2 | 0)], all.slice(0, i + 1), Math.min(3, i + 1))); });
+  shuffle(all).forEach(s => S(findStep(s, all)));
+  shuffle(all.filter(wordFor)).slice(0, 3).forEach(s => S(startStep(wordFor(s), all)));
+  all.forEach(s => S(sayStep(s)));
+  runSession(steps, 'sounds', c => { c.lessons[0] = c.lessons[0] || today(); });
+}
+
 function runLesson(l) {
   const items = readyItems(l.n), steps = [], S = run => steps.push({ run });
   items.forEach((it, i) => { S(learnStep(it)); // after every two new words, a quick easy check
@@ -147,6 +183,8 @@ function runPractice() {
   const pick = shuffle(pool).sort((a, b) => rank(a) - rank(b)).slice(0, 6), steps = [], S = run => steps.push({ run });
   pick.forEach(i => S(i.who !== 'any' && Math.random() < .4 ? whoStep(i) : findStep(i, pool)));
   S(memoryStep([...pick, ...pool.filter(i => !pick.includes(i))].slice(0, 4))); pick.slice(0, 3).forEach(i => S(sayStep(i))); pick.slice(0, 3).forEach(i => S(findStep(i, pool)));
+  // Once the sounds game has been played, a couple of due vowels join daily practice.
+  if (c.lessons[0]) { const all = readySounds(); if (all.length >= 2) shuffle(all).filter(s => { const p = c.prog[s.id]; return !p || !p.due || p.due <= today(); }).slice(0, 2).forEach(s => S(findStep(s, all))); }
   runSession(steps, 'practice');
 }
 function finishScreen() {

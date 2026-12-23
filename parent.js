@@ -27,7 +27,7 @@ function wordsTab() {
   const out = [h('p.status', null, h('b', null, `${ready} of ${its.length} words are ready for the children. `), 'A word shows only when it has a picture, your recording, and a Checked tick.')];
   if (!State.children.length) out.push(h('button.btn.primary', { onclick: () => { tab = 'kids'; parentHome(); } }, 'Next: add the children'));
   out.push(h('div.row.left', null, missing.length ? h('button.btn.primary', { onclick: () => recordQueue(missing.map(i => i.id)) }, `🎤 Record ${missing.length} missing`) : null, h('button.btn', { onclick: () => editScreen(null) }, '＋ Add a word')));
-  for (const l of LESSONS) out.push(h('h2', null, `Lesson ${l.n}: ${l.title}`), h('div.list', null, its.filter(i => i.lesson === l.n).map(wordRow)));
+  for (const l of GROUPS) out.push(h('h2', null, l.n ? `Lesson ${l.n}: ${l.title}` : l.title), h('div.list', null, its.filter(i => i.lesson === l.n).map(wordRow)));
   return h('section', null, out);
 }
 function wordRow(it) {
@@ -44,9 +44,11 @@ function recordSheet(id, after, count) {
   const play = h('button.btn', { disabled: true, onclick: () => state === 'idle' && Sound.playUrl(url) }, '▶ Play'), use = h('button.btn.primary', { disabled: true, onclick: async () => {
     if (state !== 'idle') return; use.disabled = true; const r = await guard(() => Store.setMedia(itemById(id), 'a', blob)); if (r) { moving = true; closeSheet(); after(); } else use.disabled = false; } }, 'Use this');
   const set = s => { state = s; big.classList.toggle('rec', s === 'rec'); big.textContent = s === 'rec' ? '⏹' : s === 'wait' ? '…' : '🎤'; big.setAttribute('aria-label', s === 'rec' ? 'Stop' : 'Record'); play.disabled = use.disabled = !blob || s !== 'idle'; };
+  const file = h('input', { type: 'file', accept: 'audio/*,.m4a,.mp3,.wav,.aac,.ogg,.opus', hidden: true, onchange: async () => { const x = file.files[0]; if (!x || state !== 'idle') return; set('wait'); msg.textContent = 'Opening…'; try { const b = await Sound.fromFile(x); if (alive()) take(b); } catch (e) { if (alive()) { set('idle'); msg.textContent = e.message === 'silent' ? 'That file sounds empty.' : micMessage(e); } } file.value = ''; } });
+  function take(b) { blob = b; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b); set('idle'); msg.textContent = 'Happy with it? If not, just record again.'; Sound.playUrl(url); }
   async function begin() { set('wait'); try { await Sound.start(15000, finish); if (!alive()) return; set('rec'); msg.textContent = 'Recording…'; } catch (e) { if (alive()) { set('idle'); msg.textContent = micMessage(e); } } }
-  async function finish() { if (state !== 'rec') return; set('wait'); try { const b = await Sound.finishRec(); if (!b || !alive()) return; blob = b; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b); set('idle'); msg.textContent = 'Happy with it? If not, just record again.'; Sound.playUrl(url); } catch (e) { if (alive()) { set('idle'); msg.textContent = micMessage(e); } } }
-  sheet((count ? count + ': ' : '') + 'Record your voice', [h('p.shona', { lang: 'sn' }, it.shona), h('p', null, it.english), big, msg, h('div.row', null, play, use), h('div.row', null, count && h('button.btn', { onclick: () => { moving = true; closeSheet(); after(); } }, 'Skip'), h('button.btn', { onclick: () => { closeSheet(); } }, 'Close'))],
+  async function finish() { if (state !== 'rec') return; set('wait'); try { const b = await Sound.finishRec(); if (!b || !alive()) return; take(b); } catch (e) { if (alive()) { set('idle'); msg.textContent = micMessage(e); } } }
+  sheet((count ? count + ': ' : '') + 'Record your voice', [h('p.shona', { lang: 'sn' }, it.shona), h('p', null, it.english), big, msg, h('div.row', null, play, use), file, h('div.row', null, h('button.btn', { onclick: () => state === 'idle' && file.click() }, '📁 Upload audio'), count && h('button.btn', { onclick: () => { moving = true; closeSheet(); after(); } }, 'Skip'), h('button.btn', { onclick: () => { closeSheet(); } }, 'Close'))],
     () => { Sound.stop(); Sound.cancel(); if (url) URL.revokeObjectURL(url); if (count && !moving) setTimeout(refresh); });
 }
 function editScreen(id) {
@@ -60,7 +62,7 @@ function editScreen(id) {
   const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: () => guard(async () => { const x = file.files[0]; if (!x) return; const b = await shrink(x); const n = await save(); if (n) { await Store.setMedia(n, 'p', b); editScreen(n.id); } }) });
   show(h('div.parent', null, h('header.ptop', null, h('h1', null, id ? 'Edit word' : 'Add a word'), h('button.btn', { onclick: parentHome }, 'Back')),
     h('section.form', null, field('shona', 'Shona'), field('english', 'English', 'Children see this under the picture. Keep it short.'), field('when', 'When to use it'), h('label.field', null, 'Who do you say it to?', f.who), field('note', 'My notes, or things to check', 'Children never see this.', 'textarea'),
-      h('div.field', null, 'Picture', h('div.thumb.large', null, picture(it)), field('emoji', 'Use an emoji as the picture'), h('div.row.left', null, h('button.btn', { onclick: () => file.click() }, '📷 Use a photo or drawing'), it.hasPhoto && h('button.btn', { onclick: () => guard(async () => { const n = await save(); if (n) { await Store.setMedia(n, 'p', null); editScreen(n.id); } }) }, 'Remove photo')), file),
+      it.role === 'sound' ? h('div.field', { hidden: true }, field('emoji', '')) : h('div.field', null, 'Picture', h('div.thumb.large', null, picture(it)), field('emoji', 'Use an emoji as the picture'), h('div.row.left', null, h('button.btn', { onclick: () => file.click() }, '📷 Use a photo or drawing'), it.hasPhoto && h('button.btn', { onclick: () => guard(async () => { const n = await save(); if (n) { await Store.setMedia(n, 'p', null); editScreen(n.id); } }) }, 'Remove photo')), file),
       h('div.row.left', null, h('button.btn.primary', { onclick: async () => { const n = await save(); if (!n) return; if (n.hasAudio) parentHome(); else { parentHome(); recordSheet(n.id, refresh); } } }, it.hasAudio ? 'Save' : 'Save, then record'),
         id && h('button.btn.danger', { onclick: () => confirmSheet(`Delete "${it.shona}"?`, 'This also deletes its recording and picture from this device.', 'Delete', async () => { await Store.deleteItem(id); parentHome(); }) }, 'Delete')))));
 }
@@ -74,9 +76,9 @@ async function shrink(file) {
 function kidsTab() {
   return h('section', null, State.children.map(c => { const wk = weekDays().filter(d => c.days[d]).length, its = State.items.filter(i => c.prog[i.id]), hard = its.filter(i => isHard(c.prog[i.id]));
     return h('article.kid', null, h('div.row.left', null, h('span.icon', null, c.avatar), h('h2', null, c.name), h('button.btn', { onclick: () => childSheet(c) }, 'Edit')),
-      h('p', null, `Practised ${wk} ${wk === 1 ? 'day' : 'days'} this week, ${Object.keys(c.days).length} in all. Lessons finished: ${Object.keys(c.lessons).length}. Family challenges done: ${Object.keys(c.challenges).length}.`),
-      h('p', null, h('b', null, 'Finding hard: '), hard.length ? hard.map(i => i.shona).join(' · ') : its.length ? 'nothing right now' : 'no practice yet'),
-      its.length ? h('div.scroll', null, h('table', null, h('thead', null, h('tr', null, ['Word', 'How well known', 'Right first try', 'Missed', 'Said aloud', 'Comes back'].map(t => h('th', null, t)))), h('tbody', null, its.map(i => { const p = c.prog[i.id]; return h('tr', null, h('td', null, i.shona), h('td', { 'aria-label': `${p.box} of 5` }, '●'.repeat(p.box) + '○'.repeat(5 - p.box)), h('td', null, String(p.ok)), h('td', null, String(p.miss)), h('td', null, String(p.said)), h('td', null, !p.due || p.due <= today() ? 'Today' : p.due)); })))) : null); }),
+      h('p', null, `Practised ${wk} ${wk === 1 ? 'day' : 'days'} this week, ${Object.keys(c.days).length} in all. Lessons finished: ${Object.keys(c.lessons).filter(k => k !== '0').length}. Family challenges done: ${Object.keys(c.challenges).length}.`),
+      h('p', null, h('b', null, 'Finding hard: '), hard.length ? hard.map(i => i.role === 'sound' ? `the sound ${i.shona}` : i.shona).join(' · ') : its.length ? 'nothing right now' : 'no practice yet'),
+      its.length ? h('div.scroll', null, h('table', null, h('thead', null, h('tr', null, ['Word', 'How well known', 'Right first try', 'Missed', 'Said aloud', 'Comes back'].map(t => h('th', null, t)))), h('tbody', null, its.map(i => { const p = c.prog[i.id]; return h('tr', null, h('td', null, i.role === 'sound' ? `Sound: ${i.shona}` : i.shona), h('td', { 'aria-label': `${p.box} of 5` }, '●'.repeat(p.box) + '○'.repeat(5 - p.box)), h('td', null, String(p.ok)), h('td', null, String(p.miss)), h('td', null, String(p.said)), h('td', null, !p.due || p.due <= today() ? 'Today' : p.due)); })))) : null); }),
     h('button.btn.primary', { onclick: () => childSheet(null) }, '＋ Add a child'));
 }
 function childSheet(c) {

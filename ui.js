@@ -8,6 +8,7 @@ function h(sel, props, ...kids) {
 }
 const drawing = name => { const d = h('div.art'); d.innerHTML = ART.svg(name); return d; }; // fixed drawings only
 function picture(it) {
+  if (it.role === 'sound') return h('div.art.letter', { role: 'img', 'aria-label': it.shona }, it.shona);
   if (it.hasPhoto) { const img = h('img', { alt: it.english }), d = h('div.art', null, img); Store.url('p:' + it.id).then(u => { if (u) img.src = u; }); return d; }
   if (it.art && ART.has(it.art)) return drawing(it.art);
   return h('div.art.emoji', { role: 'img', 'aria-label': it.english }, it.emoji || '❔');
@@ -28,5 +29,5 @@ function closeSheet() { const f = sheetClose; sheetClose = null; document.getEle
 const confirmSheet = (title, text, yes, fn) => sheet(title, [h('p', null, text), h('div.row', null, h('button.btn', { onclick: () => closeSheet() }, 'Cancel'), h('button.btn.danger', { onclick: () => { closeSheet(); guard(fn); } }, yes))]);
 // Runs something that saves; tells the parent plainly if it failed.
 async function guard(fn) { try { return await fn(); } catch (e) { console.error(e); toast(/quota/i.test(e && e.name) ? 'This device is out of space, so that was not saved.' : (e && e.message) || 'That did not save. Please try again.'); } }
-const micMessage = e => /NotAllowed|Security/.test(e.name) ? 'The microphone is switched off for this app. Allow it in Settings, then try again.' : e.message === 'silent' ? 'I could not hear anything. Try again, a little closer.' : 'The microphone did not start. Please try again.';
+const micMessage = e => e.message === 'badfile' ? 'That file could not be opened as audio. Try an m4a, mp3 or wav file.' : e.message === 'toolong' ? 'That is longer than 20 seconds. Please trim it to just this word first.' : /NotAllowed|Security/.test(e.name) ? 'The microphone is switched off for this app. Allow it in Settings, then try again.' : e.message === 'silent' ? 'I could not hear anything. Try again, a little closer.' : 'The microphone did not start. Please try again.';
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };

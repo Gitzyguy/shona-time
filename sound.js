@@ -28,9 +28,10 @@ const Sound = (() => {
     });
   }
   // Tidy a recording: trim silence, even out loudness, save as WAV so every device can play it.
-  async function tidy(blob) {
+  async function tidy(blob, uploaded) {
     const AC = window.AudioContext || window.webkitAudioContext, ac = new AC(); let buf;
-    try { buf = await ac.decodeAudioData(await blob.arrayBuffer()); } catch { return blob; } finally { ac.close().catch(() => {}); }
+    try { buf = await ac.decodeAudioData(await blob.arrayBuffer()); } catch { if (uploaded) throw new Error('badfile'); return blob; } finally { ac.close().catch(() => {}); }
+    if (uploaded && buf.duration > 20) throw new Error('toolong');
     const rate = 24000, off = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration * rate)), rate), src = off.createBufferSource();
     src.buffer = buf; src.connect(off.destination); src.start();
     const x = (await off.startRendering()).getChannelData(0);
@@ -57,5 +58,5 @@ const Sound = (() => {
   }
   async function finishRec() { const r = rec; if (!r) return null; rec = null; clearTimeout(r.timer); if (r.mr.state !== 'inactive') r.mr.stop(); return tidy(await r.done); }
   function cancel() { recToken++; const r = rec; rec = null; if (r) { clearTimeout(r.timer); if (r.mr.state !== 'inactive') r.mr.stop(); } }
-  return { stop, playUrl, english, item: async i => playUrl(await Store.url('a:' + i.id)), start, finishRec, cancel, recording: () => !!rec };
+  return { fromFile: f => tidy(f, true), stop, playUrl, english, item: async i => playUrl(await Store.url('a:' + i.id)), start, finishRec, cancel, recording: () => !!rec };
 })();

@@ -6,7 +6,20 @@ const LESSONS = [
   { n: 1, title: 'Hello and thank you', art: 'mhoro',
     challenge: { text: 'At dinner, ask for water in Shona. Then say thank you and clap!', items: ['l1-mvura', 'l1-maita'] } },
 ];
+// The vowel sounds sit beside the lessons as group 0. Each vowel has two items:
+// the sound itself, and an example word that starts with it.
+const SOUNDS = { n: 0, title: 'Sounds: a e i o u' };
+const GROUPS = [...LESSONS, SOUNDS];
+const vowelPair = (v, like, word, english, note) => [
+  { id: 's-' + v, lesson: 0, vowel: v, role: 'sound', shona: v, english: like, who: 'any', art: '', when: 'Say just the sound, short and clear.', note },
+  { id: 's-' + v + '-word', lesson: 0, vowel: v, role: 'word', shona: word, english, who: 'any', art: word, when: 'Example word for the sound "' + v + '".', note: '' },
+];
 const SEED = [
+  ...vowelPair('a', 'like a in father', 'amai', 'mother', ''),
+  ...vowelPair('e', 'like e in bed', 'enda', 'go', 'The English comparison is only approximate.'),
+  ...vowelPair('i', 'like ee in see', 'imba', 'house', ''),
+  ...vowelPair('o', 'like o in more', 'ona', 'see', 'The English comparison is only approximate.'),
+  ...vowelPair('u', 'like oo in food', 'uya', 'come', ''),
   { id: 'l1-mhoro', lesson: 1, shona: 'Mhoro', english: 'Hello (to a friend)', who: 'friend', art: 'mhoro',
     when: 'To one friend or a younger child.',
     note: '"Hesi" and "Ndeipi" are also used with friends. Mhoro was picked because it pairs with Mhoroi.' },
