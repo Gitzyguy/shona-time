@@ -10,12 +10,12 @@ const ART = (() => {
     boy: { kid: 1, ear: 29.5, head: 'M-30-78C-30-94-18-102 0-102S30-94 30-78C30-54 19-34 0-34S-30-54-30-78z', top: '#e8452c', hair: `<path d="M-30-78C-30-94-18-102 0-102S30-94 30-78L29.5-70 26-83H-26L-29.5-70z" fill="${INK}" opacity=".45"/><path d="M-27-86q0-17 27-18 27 1 27 18z" fill="${INK}"/>${[[-21, -93], [-11, -100], [0, -102], [11, -100], [21, -93]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="8" fill="${INK}"/>`).join('')}`, extra: '<text y="22" text-anchor="middle" font-size="30" font-weight="800" fill="#fff" font-family="sans-serif">10</text>' },
     girl: { kid: 1, top: '#f7b500', hair: `<path d="M-33-72a33 33 0 0 1 66 0q-12-16-33-16t-33 16z" fill="${INK}"/>${curls([[-26,-88,8],[-14,-95,8],[0,-98,8],[14,-95,8],[26,-88,8],...[-1,1].flatMap(m => [[m*30,-106,11],[m*42,-104,9],[m*21,-114,9],[m*33,-119,10],[m*44,-114,8]])])}<circle cx="-23" cy="-95" r="5" fill="#ff5c8a"/><circle cx="23" cy="-95" r="5" fill="#ff5c8a"/>`, extra: '<circle cx="0" cy="8" r="9" fill="#fff"/><circle cx="0" cy="8" r="4" fill="#ff5c8a"/>' },
     gogo: { top: '#1c8c84', hair: '<path d="M-35-76q-4-38 35-40 39 2 35 40-14-16-35-16t-35 16z" fill="#8e3b8c"/><path d="M-34-84q34-20 68 0" stroke="#ffd34d" stroke-width="6" fill="none"/><circle cx="26" cy="-112" r="12" fill="#a94fa6"/>', extra: '<path d="M-30-30q30 26 60 0" stroke="#ffd34d" stroke-width="6" fill="none"/>', glasses: 1 },
-    amai: { top: '#c2417c', hair: `<path d="M-36-60q-8-46 36-46t36 46q-4-28-36-28t-36 28z" fill="${INK}"/><path d="M-33-84q33-16 66 0" stroke="#ffd34d" stroke-width="7" fill="none"/>`, extra: '<path d="M-22-32q22 24 44 0" stroke="#ffd34d" stroke-width="5" fill="none"/>' },
+    amai: { top: '#c2417c', skin: '#f3cba8', skin2: '#dcab84', ear: 31, back: '<circle cy="-112" r="14" fill="#6b4226"/>', hair: '<path d="M-33-68Q-37-106 0-106T33-68Q26-90 0-91T-33-68z" fill="#6b4226"/>', extra: '<path d="M-22-32q22 24 44 0" stroke="#ffd34d" stroke-width="5" fill="none"/>' },
     baba: { top: '#2f7d4f', hair: `<path d="M-32-72q-5-34 32-34t32 34q-5-14-12-17-20-6-40 0-7 3-12 17z" fill="${INK}"/>`, extra: '<path d="M-15-38L0-20 15-38" stroke="#fff" stroke-width="6" stroke-linejoin="round" fill="none"/><circle cy="-4" r="3" fill="#fff"/><circle cy="14" r="3" fill="#fff"/>' },
     sekuru: { top: '#3b5b92', hair: '<path d="M-38-84h76v-7h-76z" fill="#5e3d22"/><path d="M-27-90q0-32 27-30 27-2 27 30z" fill="#7b5230"/><path d="M-27-92h54v-7h-54z" fill="#f0c36a"/>', extra: '<path d="M0-34V90" stroke="#fff" stroke-width="5"/>', beard: 1 },
   };
   function person(kind, x, y, s, arm = 'down', flip) {
-    const k = K[kind], SK = k.kid ? KID : ELDER, SK2 = k.kid ? KID2 : ELDER2, sl = `stroke="${k.top}" stroke-width="20" stroke-linecap="round" fill="none"`, sk = `stroke="${SK}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none"`;
+    const k = K[kind], SK = k.skin || (k.kid ? KID : ELDER), SK2 = k.skin2 || (k.kid ? KID2 : ELDER2), sl = `stroke="${k.top}" stroke-width="20" stroke-linecap="round" fill="none"`, sk = `stroke="${SK}" stroke-width="14" stroke-linecap="round" stroke-linejoin="round" fill="none"`;
     const down = m => `<path d="M${m * 28}-20L${m * 42} 45" ${sk}/><path d="M${m * 28}-20L${m * 35} 10" ${sl}/>`;
     const arms = {
       down: down(1) + down(-1),
@@ -24,7 +24,7 @@ const ART = (() => {
       me: down(-1) + `<path d="M28-16L40 24 6 6" ${sk}/><path d="M28-16L37 10" ${sl}/><circle cx="2" cy="4" r="11" fill="${SK2}"/>`,
       clap: `<path d="M-28-16L-34 26-6 8" ${sk}/><path d="M28-16L34 26 6 8" ${sk}/><path d="M-28-16L-33 10M28-16L33 10" ${sl}/><rect x="-14" y="-18" width="13" height="32" rx="6" fill="${SK2}"/><rect x="1" y="-18" width="13" height="32" rx="6" fill="${SK}"/>`,
     }[arm];
-    return `<g transform="translate(${x} ${y}) scale(${flip ? -s : s} ${s})">
+    return `<g transform="translate(${x} ${y}) scale(${flip ? -s : s} ${s})">${k.back || ''}
       <path d="M-34 130V-10q0-28 34-28t34 28v140z" fill="${k.top}"/>${flip ? k.extra.replace('<text ', '<text transform="scale(-1 1)" ') : k.extra}
       <rect x="-10" y="-48" width="20" height="18" fill="${SK2}"/>
       <circle cx="${-(k.ear || 32)}" cy="-68" r="7" fill="${SK}"/><circle cx="${k.ear || 32}" cy="-68" r="7" fill="${SK}"/>
@@ -33,7 +33,7 @@ const ART = (() => {
       ${k.hair}
       <circle cx="-11" cy="-70" r="4" fill="${INK}"/><circle cx="11" cy="-70" r="4" fill="${INK}"/>
       ${k.glasses ? '<g fill="none" stroke="#f5f5f5" stroke-width="3"><circle cx="-12" cy="-70" r="9"/><circle cx="12" cy="-70" r="9"/><path d="M-3-70h6"/></g>' : ''}
-      <path d="M-11-56q11 12 22 0" stroke="${k.beard || k.kid ? '#8c3b32' : '#fff'}" stroke-width="4.5" stroke-linecap="round" fill="none"/>
+      <path d="M-11-56q11 12 22 0" stroke="${k.beard || k.kid || k.skin ? '#8c3b32' : '#fff'}" stroke-width="4.5" stroke-linecap="round" fill="none"/>
       ${arms}</g>`;
   }
   const bubble = (x, y, w, txt, tx, ty) => `<path d="M${x - 14} ${y + 20}L${tx} ${ty}L${x + 14} ${y + 20}z" fill="#fff"/><rect x="${x - w / 2}" y="${y - 34}" width="${w}" height="66" rx="30" fill="#fff"/><text x="${x}" y="${y + 14}" text-anchor="middle" font-size="42">${txt}</text>`;
