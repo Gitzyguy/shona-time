@@ -87,8 +87,11 @@ const Store = (() => {
       const keys = new Set(media.map(m => m.key));
       const items = d.items.filter(i => i && okId(i.id)).map((i, n) => ({ id: i.id, lesson: Number.isInteger(i.lesson) ? i.lesson : 1, ...(VOWELS.includes(i.vowel) && ['sound', 'word'].includes(i.role) ? { vowel: i.vowel, role: i.role } : {}), order: Number.isFinite(i.order) ? i.order : n, shona: str(i.shona), english: str(i.english), when: str(i.when), note: str(i.note, 1000),
         who: ['friend', 'elder'].includes(i.who) ? i.who : 'any', art: ART.has(i.art) ? i.art : '', emoji: str(i.emoji, 16), clap: !!i.clap, checked: !!i.checked, hasAudio: keys.has('a:' + i.id), hasPhoto: keys.has('p:' + i.id) }));
+      const cleanResume = o => Object.fromEntries(Object.entries(o || {}).filter(([k, r]) => /^(l\d{1,2}|s|p)$/.test(k) && r && Array.isArray(r.steps)).map(([k, r]) => {
+        const steps = r.steps.slice(0, 200).filter(s => s && typeof s.t === 'string').map(s => ({ t: s.t.slice(0, 8), ...(okId(s.id) ? { id: s.id } : {}), ...(Array.isArray(s.pool) ? { pool: s.pool.filter(okId) } : {}), ...(Number.isInteger(s.n) ? { n: s.n } : {}) }));
+        return [k, { at: str(r.at, 10), i: Math.max(0, Math.min(steps.length, num(r.i) | 0)), won: Math.max(0, num(r.won) | 0), steps }]; }));
       const dates = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => /^[\w-]{1,20}$/.test(k)));
-      const children = d.kind === 'full' ? (d.children || []).filter(c => c && okId(c.id)).map(c => ({ id: c.id, name: str(c.name, 30), avatar: str(c.avatar, 16), ball: str(c.ball, 16), days: dates(c.days), lessons: dates(c.lessons), challenges: dates(c.challenges),
+      const children = d.kind === 'full' ? (d.children || []).filter(c => c && okId(c.id)).map(c => ({ id: c.id, name: str(c.name, 30), avatar: str(c.avatar, 16), ball: str(c.ball, 16), days: dates(c.days), lessons: dates(c.lessons), challenges: dates(c.challenges), ...(Number.isFinite(c.stars) ? { stars: Math.max(0, c.stars | 0) } : {}), ...(c.resume ? { resume: cleanResume(c.resume) } : {}),
         prog: Object.fromEntries(Object.entries(c.prog || {}).filter(([k, p]) => okId(k) && p).map(([k, p]) => [k, { box: Math.max(0, Math.min(5, num(p.box) | 0)), due: /^\d{4}-\d\d-\d\d$/.test(p.due) ? p.due : '', ok: num(p.ok), miss: num(p.miss), said: num(p.said), recent: (Array.isArray(p.recent) ? p.recent : []).slice(-6).map(x => x ? 1 : 0) }])) })) : null;
       return { full: d.kind === 'full', made: str(d.made, 10), items, media, children, seeded: (Array.isArray(d.seeded) ? d.seeded : [1]).filter(Number.isInteger) };
     },
@@ -124,4 +127,6 @@ function mark(child, id, right) {
   if (right) { p.ok++; if (!p.due || p.due <= today()) { p.box = Math.min(5, p.box + 1); p.due = plusDays(GAP_DAYS[p.box]); } }
   else { p.miss++; p.box = 0; p.due = today(); }
 }
+// Children who played before stars existed start with one for each thing they already did.
+const starsOf = c => Number.isFinite(c.stars) ? c.stars : Object.values(c.prog).reduce((n, p) => n + p.ok + p.said, 0);
 const isHard = p => !!p && p.recent.filter(x => !x).length >= 2;

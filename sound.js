@@ -58,5 +58,16 @@ const Sound = (() => {
   }
   async function finishRec() { const r = rec; if (!r) return null; rec = null; clearTimeout(r.timer); if (r.mr.state !== 'inactive') r.mr.stop(); return tidy(await r.done); }
   function cancel() { recToken++; const r = rec; rec = null; if (r) { clearTimeout(r.timer); if (r.mr.state !== 'inactive') r.mr.stop(); } }
-  return { fromFile: f => tidy(f, true), stop, playUrl, english, item: async i => playUrl(await Store.url('a:' + i.id)), start, finishRec, cancel, recording: () => !!rec };
+  // A short happy two-note chime for right answers, made here so it goes through the same player.
+  let chimeUrl; function chime() {
+    if (!chimeUrl) {
+      const r = 24000, n = r * .5 | 0, dv = new DataView(new ArrayBuffer(44 + n * 2)), s = (o, t) => [...t].forEach((c, i) => dv.setUint8(o + i, c.charCodeAt(0)));
+      s(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); s(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, r, true); dv.setUint32(28, r * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); s(36, 'data'); dv.setUint32(40, n * 2, true);
+      const note = (t, f) => t < 0 ? 0 : Math.sin(2 * Math.PI * f * t) * Math.min(1, t * 200) * Math.exp(-t * 9);
+      for (let i = 0; i < n; i++) dv.setInt16(44 + i * 2, (note(i / r, 784) + note(i / r - .13, 1175)) * 9000 * Math.min(1, (n - i) / 1200), true);
+      chimeUrl = URL.createObjectURL(new Blob([dv.buffer], { type: 'audio/wav' }));
+    }
+    return playUrl(chimeUrl);
+  }
+  return { chime, fromFile: f => tidy(f, true), stop, playUrl, english, item: async i => playUrl(await Store.url('a:' + i.id)), start, finishRec, cancel, recording: () => !!rec };
 })();
