@@ -7,7 +7,7 @@ const ART = (() => {
   // Curly hair: a cluster of round curls, each with a small highlight.
   const curls = list => list.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${INK}"/>`).join('') + list.map(([x, y, r]) => `<path d="M${x - r * .5} ${y + r * .1}a${r * .5} ${r * .5} 0 1 1 ${r * .8} ${r * .35}" fill="none" stroke="#6b4632" stroke-width="2" stroke-linecap="round"/>`).join('');
   const K = {
-    boy: { kid: 1, top: '#e8452c', hair: `<path d="M-32-70a32 32 0 0 1 64 0l-6-13h-52z" fill="${INK}" opacity=".45"/>${curls([[-26,-95,9],[-14,-93,8],[0,-92,8],[14,-93,8],[26,-95,9],[-31,-106,10],[-18,-107,11],[-2,-106,12],[15,-107,11],[30,-106,10],[-25,-119,10],[-10,-122,11],[7,-123,11],[23,-119,10]])}`, extra: '<text y="22" text-anchor="middle" font-size="30" font-weight="800" fill="#fff" font-family="sans-serif">10</text>' },
+    boy: { kid: 1, ear: 29.5, head: 'M-30-78C-30-94-18-102 0-102S30-94 30-78C30-54 19-34 0-34S-30-54-30-78z', top: '#e8452c', hair: `<path d="M-30-78C-30-94-18-102 0-102S30-94 30-78L29.5-70 26-83H-26L-29.5-70z" fill="${INK}" opacity=".45"/><path d="M-27-86q0-17 27-18 27 1 27 18z" fill="${INK}"/>${[[-21, -93], [-11, -100], [0, -102], [11, -100], [21, -93]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="8" fill="${INK}"/>`).join('')}`, extra: '<text y="22" text-anchor="middle" font-size="30" font-weight="800" fill="#fff" font-family="sans-serif">10</text>' },
     girl: { kid: 1, top: '#f7b500', hair: `<path d="M-33-72a33 33 0 0 1 66 0q-12-16-33-16t-33 16z" fill="${INK}"/>${curls([[-26,-88,8],[-14,-95,8],[0,-98,8],[14,-95,8],[26,-88,8],...[-1,1].flatMap(m => [[m*30,-106,11],[m*42,-104,9],[m*21,-114,9],[m*33,-119,10],[m*44,-114,8]])])}<circle cx="-23" cy="-95" r="5" fill="#ff5c8a"/><circle cx="23" cy="-95" r="5" fill="#ff5c8a"/>`, extra: '<circle cx="0" cy="8" r="9" fill="#fff"/><circle cx="0" cy="8" r="4" fill="#ff5c8a"/>' },
     gogo: { top: '#1c8c84', hair: '<path d="M-35-76q-4-38 35-40 39 2 35 40-14-16-35-16t-35 16z" fill="#8e3b8c"/><path d="M-34-84q34-20 68 0" stroke="#ffd34d" stroke-width="6" fill="none"/><circle cx="26" cy="-112" r="12" fill="#a94fa6"/>', extra: '<path d="M-30-30q30 26 60 0" stroke="#ffd34d" stroke-width="6" fill="none"/>', glasses: 1 },
     amai: { top: '#c2417c', hair: `<path d="M-36-60q-8-46 36-46t36 46q-4-28-36-28t-36 28z" fill="${INK}"/><path d="M-33-84q33-16 66 0" stroke="#ffd34d" stroke-width="7" fill="none"/>`, extra: '<path d="M-22-32q22 24 44 0" stroke="#ffd34d" stroke-width="5" fill="none"/>' },
@@ -25,8 +25,8 @@ const ART = (() => {
     return `<g transform="translate(${x} ${y}) scale(${flip ? -s : s} ${s})">
       <path d="M-34 130V-10q0-28 34-28t34 28v140z" fill="${k.top}"/>${flip ? k.extra.replace('<text ', '<text transform="scale(-1 1)" ') : k.extra}
       <rect x="-10" y="-48" width="20" height="18" fill="${SK2}"/>
-      <circle cx="-32" cy="-68" r="7" fill="${SK}"/><circle cx="32" cy="-68" r="7" fill="${SK}"/>
-      <circle cy="-70" r="32" fill="${SK}"/>
+      <circle cx="${-(k.ear || 32)}" cy="-68" r="7" fill="${SK}"/><circle cx="${k.ear || 32}" cy="-68" r="7" fill="${SK}"/>
+      ${k.head ? `<path d="${k.head}" fill="${SK}"/>` : `<circle cy="-70" r="32" fill="${SK}"/>`}
       ${k.beard ? '<path d="M-29-60q4 25 29 26 25-1 29-26-12 8-29 7t-29-7z" fill="#e9e9e9"/>' : ''}
       ${k.hair}
       <circle cx="-11" cy="-70" r="4" fill="${INK}"/><circle cx="11" cy="-70" r="4" fill="${INK}"/>
