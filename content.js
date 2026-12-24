@@ -4,7 +4,7 @@
 // who: 'friend' | 'elder' | 'any' (drives the "who are you talking to?" game)
 // Conversation first: things a child can say to someone that same day come before numbers and colours.
 // The order here is the order children meet them, and gives the number they see (Lesson 1, 2, 3...).
-// n is a fixed id saved on every device, so never change or reuse it: the extra lessons have 11 to 13.
+// n is a fixed id saved on every device, so never change or reuse it: the extra lessons have 11 to 14.
 // challenge: things to say or do away from the screen, ticked off afterwards. The text is read aloud in
 // an English voice, so it must never contain a Shona word.
 // apart: phrases taken apart and rebuilt inside the lesson. The rest are built in the Build it game.
@@ -19,6 +19,8 @@ const LESSONS = [
     challenge: { steps: [['🙋', 'Tell someone your name in Shona.'], ['👋', 'When someone is staying and you are leaving, say goodbye in Shona.']], items: ['l12-zitarangu', 'l12-sarai'] } },
   { n: 4, title: 'Food and drink', art: 'asksadza', stickers: ['🍞', '🥛', '🍎'], apart: ['l4-sadza', 'l4-mukaka'],
     challenge: { steps: [['🍽️', 'At a meal, ask for some food in Shona.'], ['👏', 'Thank the person who cooked. Remember to clap.']], items: ['l4-sadza', 'l1-maita'] } },
+  { n: 14, title: 'Keep talking', art: 'kchinonzii', stickers: ['💬', '🔎', '💛'], apart: ['l14-chinonzii'],
+    challenge: { steps: [['🔎', 'Point to something and ask what it is called in Shona. Say the new word back.'], ['💛', 'Tell someone in your family that you love them, in Shona.']], items: ['l14-chinonzii', 'l14-ndinokudai'] } },
   { n: 9, title: 'How I feel', art: 'ndinofara', stickers: ['😀', '💤', '🎉'], apart: ['l9-nzara', 'l9-nyota'],
     challenge: { steps: [['😀', 'Tell someone how you feel in Shona.'], ['💧', 'Next time you are hungry or thirsty, say so in Shona.']], items: ['l9-ndinofara', 'l9-nyota'] } },
   { n: 8, title: 'What I am doing', art: 'dkutamba', stickers: ['🏃', '📖', '🛝'], apart: ['l8-kudya', 'l8-kutamba'],
@@ -44,13 +46,13 @@ const PRAISE = { n: 90, title: 'Praise' };
 // Build it: phrases the child already knows, taken apart and put back together.
 // The whole phrase is the lesson's own item. Each lesson's pieces
 // need a group of their own (90 + lesson), because a device only adds draft words for groups it has not had.
-const PIECES = [[1, 'the pieces'], [2, 'the family pieces'], [12, 'the goodbye pieces'], [4, 'the food pieces'], [5, 'the body pieces'], [6, 'the animal pieces'], [7, 'the colour pieces'], [8, 'the doing pieces'], [9, 'the feeling pieces']]
+const PIECES = [[1, 'the pieces'], [2, 'the family pieces'], [12, 'the goodbye pieces'], [4, 'the food pieces'], [14, 'the question pieces'], [5, 'the body pieces'], [6, 'the animal pieces'], [7, 'the colour pieces'], [8, 'the doing pieces'], [9, 'the feeling pieces']]
   .map(([n, t]) => ({ n: 90 + n, title: 'Build it: ' + t }));
 // One first word, many last words: the same first piece is used by every phrase in the lesson.
 const frame = (n, first, words) => words.map(w => ({ whole: `l${n}-${w}`, parts: [first, `b${n}-${w}`] }));
 const BUILDS = [{ whole: 'l1-ndiripo', parts: ['b-ndiripo', 'b-makadiiwo'] }, { whole: 'l1-mvura', parts: ['b-ndokumbirawo', 'b-mvura'] },
   ...['amai', 'baba', 'gogo', 'sekuru'].map(w => ({ whole: 'l2-' + w, parts: ['b2-' + w, 'b2-vangu'] })), { whole: 'l2-hanzvadzi', parts: ['b2-hanzvadzi', 'b2-yangu'] },
-  { whole: 'l12-sarai', parts: ['b12-sarai', 'b12-zvakanaka'] },
+  { whole: 'l12-sarai', parts: ['b12-sarai', 'b12-zvakanaka'] }, { whole: 'l14-chinonzii', parts: ['b14-ichi', 'b14-chinonzii'] },
   ...frame(4, 'b-ndokumbirawo', ['sadza', 'nyama', 'muriwo', 'chingwa', 'mukaka']), ...frame(5, 'b5-bata', ['musoro', 'mhuno', 'nzeve', 'muromo', 'gumbo']),
   ...frame(6, 'b6-ndinoona', ['imbwa', 'katsi', 'mombe', 'huku', 'nzou', 'shumba']), ...frame(7, 'b7-motokari', ['tsvuku', 'nhema', 'chena', 'yegirini', 'yebhuruu']),
   ...frame(8, 'b8-ndiri', ['kudya', 'kutamba', 'kumhanya', 'kuverenga', 'kudhirowa', 'kurara']), ...frame(9, 'b9-ndine', ['nzara', 'nyota'])];
@@ -102,6 +104,12 @@ const TALK = [
   T(6, 'nzou', 'Someone asks what you see.', 'b76-unoonachii', 'l6-nzou', 'l6-mombe', 'l6-shumba'),
   T(7, 'ctsvuku', 'Someone asks what the car looks like.', 'b77-yakaitasei', 'l7-tsvuku', 'l7-nhema', 'l7-yebhuruu'),
   T(7, 'cyegirini', 'Someone asks what the car looks like.', 'b77-yakaitasei', 'l7-yegirini', 'l7-chena', 'l7-tsvuku'),
+  // Add new chats at the end: a half-finished practice remembers its chat by its place in this list.
+  T(14, 'gogo', 'Gogo said something too fast. Ask her to say it again.', '', 'l14-tauraizve', 'l14-ndaguta', 'l14-ndinokudai'),
+  T(14, 'kthing', 'You found something new. Ask what it is called.', '', 'l14-chinonzii', 'l14-ndaguta', 'l14-ndinokudai'),
+  T(14, 'kstranger', 'Someone asks who this is. You have never met them.', 'b72-ndiani', 'l14-handizivi', 'l14-ndaguta', 'l14-ndinokudai'),
+  T(14, 'sadza', 'Gogo asks if you are hungry. You have eaten a lot already!', 'b79-unenzara', 'l14-ndaguta', 'l14-chinonzii', 'l14-ndinokudai'),
+  T(14, 'amaiOne', 'It is bedtime. Tell your mother that you love her.', '', 'l14-ndinokudai', 'l14-chinonzii', 'l14-handizivi'),
 ];
 // Questions other people ask in the little chats: groups 70 + lesson. The child only has to understand them.
 const CHATS = [2, 4, 9, 8, 6, 7].map(n => ({ n: 70 + n, title: 'Little chat: what the other person says' }));
@@ -207,6 +215,11 @@ const SEED = [
   { id: 'l8-kudhirowa', lesson: 8, shona: 'Ndiri kudhirowa', english: 'I am drawing', who: 'any', art: 'dkudhirowa', when: 'Saying that you are drawing right now.', note: 'Borrowed from English. Please check your family says it this way.' },
   { id: 'l8-kurara', lesson: 8, shona: 'Ndiri kurara', english: 'I am sleeping', who: 'any', art: 'dkurara', when: 'Saying that you are sleeping right now.', note: 'Fun for pretend play.' },
   // How I feel
+  { id: 'l14-tauraizve', lesson: 14, shona: 'Tauraizve', english: 'Please say it again', who: 'elder', art: 'ktauraizve', when: 'You missed what an elder said.', note: 'To a friend: "Taurazve". You can also ask "Matii?" (what did you say?), or "Watii?" to a friend.' },
+  { id: 'l14-chinonzii', lesson: 14, shona: 'Ichi chinonzii?', english: 'What is this called?', who: 'any', art: 'kchinonzii', when: 'Pointing at something to learn its name.', note: '' },
+  { id: 'l14-handizivi', lesson: 14, shona: 'Handizivi', english: 'I do not know', who: 'any', art: 'khandizivi', when: 'Someone asks something you cannot answer.', note: '' },
+  { id: 'l14-ndaguta', lesson: 14, shona: 'Ndaguta', english: 'I am full', who: 'any', art: 'kndaguta', when: 'You have had enough to eat.', note: 'To turn down more food politely: "Maita basa, ndaguta".' },
+  { id: 'l14-ndinokudai', lesson: 14, shona: 'Ndinokudai', english: 'I love you', who: 'elder', art: 'kndinokudai', when: 'To a parent, Gogo or Sekuru.', note: 'To a friend, brother or sister: "Ndinokuda".' },
   { id: 'l9-ndinofara', lesson: 9, shona: 'Ndafara', english: 'I am happy', who: 'any', art: 'ndinofara', when: 'Saying you are happy.', note: '' },
   { id: 'l9-ndasuwa', lesson: 9, shona: 'Ndasuwa', english: 'I am sad', who: 'any', art: 'ndasuwa', when: 'Saying you are sad.', note: 'It also means missing someone or something: "Ndasuwa kumba" is I miss home, and "Ndakusuwa" is I miss you.' },
   { id: 'l9-ndaneta', lesson: 9, shona: 'Ndaneta', english: 'I am tired', who: 'any', art: 'ndaneta', when: 'Saying you are tired.', note: '' },
@@ -253,6 +266,8 @@ const SEED = [
   { id: 'b8-kuverenga', lesson: 98, shona: 'kuverenga', english: 'Reading', who: 'any', art: 'kkuverenga', when: 'Second half of "Ndiri kuverenga".', note: '' },
   { id: 'b8-kudhirowa', lesson: 98, shona: 'kudhirowa', english: 'Drawing', who: 'any', art: 'kkudhirowa', when: 'Second half of "Ndiri kudhirowa".', note: '' },
   { id: 'b8-kurara', lesson: 98, shona: 'kurara', english: 'Sleeping', who: 'any', art: 'kkurara', when: 'Second half of "Ndiri kurara".', note: '' },
+  { id: 'b14-ichi', lesson: 104, shona: 'Ichi', english: 'This', who: 'any', art: 'kichi', when: 'First half of "Ichi chinonzii?".', note: '' },
+  { id: 'b14-chinonzii', lesson: 104, shona: 'chinonzii?', english: 'What is it called?', who: 'any', art: 'klabel', when: 'Second half of "Ichi chinonzii?".', note: '' },
   { id: 'b9-ndine', lesson: 99, shona: 'Ndine', english: 'I have', who: 'any', art: 'ndine', when: 'First half of "Ndine nzara". Shona says "I have hunger".', note: '' },
   { id: 'b9-nzara', lesson: 99, shona: 'nzara', english: 'Hunger', who: 'any', art: 'nzara', when: 'Second half of "Ndine nzara".', note: '' },
   { id: 'b9-nyota', lesson: 99, shona: 'nyota', english: 'Thirst', who: 'any', art: 'nyota', when: 'Second half of "Ndine nyota".', note: '' },
