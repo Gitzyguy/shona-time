@@ -26,10 +26,22 @@ function wordsTab() {
   const its = State.items, missing = its.filter(i => !i.hasAudio), ready = its.filter(isReady).length;
   const out = [h('p.status', null, h('b', null, `${ready} of ${its.length} words are ready for the children. `), 'A word shows only when it has a picture, your recording, and a Checked tick.')];
   if (!State.children.length) out.push(h('button.btn.primary', { onclick: () => { tab = 'kids'; parentHome(); } }, 'Next: add the children'));
-  out.push(h('div.row.left', null, missing.length ? h('button.btn.primary', { onclick: () => recordQueue(missing.map(i => i.id)) }, `🎤 Record ${missing.length} missing`) : null, h('button.btn', { onclick: () => editScreen(null) }, '＋ Add a word')));
-  for (const l of GROUPS) out.push(h('h2', null, LESSONS.includes(l) ? `Lesson ${l.n}: ${l.title}` : l.title), PIECES.includes(l) && h('p', null, 'Record these the way you would say each word on its own. The game appears for a child who has finished the lesson.', brokenBuilds(l.n).map(t => h('small.note', null, `⚠️ The pieces no longer match "${t}", so that one is hidden from the children.`))), h('div.list', null, its.filter(i => i.lesson === l.n).map(wordRow)));
+  out.push(h('div.row.left', null, missing.length ? h('button.btn' + (missing.length < 20 ? '.primary' : ''), { onclick: () => recordQueue(missing.map(i => i.id)) }, `🎤 Record ${missing.length} missing`) : null, h('button.btn', { onclick: () => editScreen(null) }, '＋ Add a word')));
+  // One folding section for each lesson, with its Build it pieces inside. The first unfinished one starts open.
+  const parts = [...LESSONS.map(l => ({ l, name: `Lesson ${lessonNo(l)}: ${l.title}`, pieces: PIECES.find(p => p.n === 90 + l.n), chat: CHATS.find(p => p.n === 70 + l.n) })), ...[SOUNDS, PRAISE].map(l => ({ l, name: l.title }))];
+  const inPart = p => its.filter(i => i.lesson === p.l.n || (p.pieces && i.lesson === p.pieces.n) || (p.chat && i.lesson === p.chat.n));
+  if (!openParts) { const f = parts.find(p => !inPart(p).every(isReady)); openParts = new Set(f ? [f.l.n] : []); }
+  for (const p of parts) { const all = inPart(p), ok = all.filter(isReady).length, miss = all.filter(i => !i.hasAudio), tick = all.filter(i => i.hasAudio && !i.checked);
+    out.push(h('details.part', { open: openParts.has(p.l.n), 'data-n': String(p.l.n), ontoggle: e => { e.currentTarget.open ? openParts.add(p.l.n) : openParts.delete(p.l.n); } }, h('summary', null, h('h2', null, p.name), h('span.count' + (ok === all.length ? '.ok' : ''), null, ok === all.length ? '✓ ready' : `${ok} of ${all.length} ready`)),
+      h('div.row.left', null, miss.length ? h('button.btn.primary', { onclick: () => recordQueue(miss.map(i => i.id)) }, `🎤 Record this lesson (${miss.length})`) : null, tick.length ? h('button.btn', { onclick: () => confirmSheet(`Tick ${tick.length} as Checked?`, 'Do this once you are happy with the Shona, the English and your recording for: ' + tick.map(i => i.shona).join(', ') + '.', 'Tick them', async () => { for (const i of tick) await Store.saveItem({ ...itemById(i.id), checked: true }); refresh(); }) }, `✓ Tick all recorded (${tick.length})`) : null),
+      h('div.list', null, all.filter(i => i.lesson === p.l.n).map(wordRow)),
+      p.pieces && h('div', null, h('h3', null, p.pieces.title), h('p', null, 'Record these the way you would say each word on its own. They are for the Build it game.', brokenBuilds(p.pieces.n).map(t => h('small.note', null, `⚠️ The pieces no longer match "${t}", so that one is hidden from the children.`)))),
+      p.pieces && h('div.list', null, all.filter(i => i.lesson === p.pieces.n).map(wordRow)),
+      p.chat && h('div', null, h('h3', null, p.chat.title), h('p', null, 'The children hear these questions and pick an answer. They do not have to say them. Another grown-up could record them, so it sounds like a real chat.')),
+      p.chat && h('div.list', null, all.filter(i => i.lesson === p.chat.n).map(wordRow)))); }
   return h('section', null, out);
 }
+let openParts = null;
 function wordRow(it) {
   return h('article.word', null, h('div.thumb', null, picture(it)), h('div.txt', null, h('b', { lang: 'sn' }, it.shona), h('span', null, it.english), h('small', null, it.when), it.note && h('small.note', null, '⚠️ ' + it.note)),
     h('div.acts', null, it.hasAudio && h('button.btn', { onclick: () => Sound.item(it), 'aria-label': `Play ${it.shona}` }, '▶'), h('button.btn' + (it.hasAudio ? '' : '.primary'), { onclick: () => recordSheet(it.id, refresh) }, it.hasAudio ? '🎤 Redo' : '🎤 Record'), h('button.btn', { onclick: () => editScreen(it.id) }, 'Edit'),
@@ -53,7 +65,7 @@ function recordSheet(id, after, count) {
 }
 function editScreen(id) {
   const it = id ? itemById(id) : { id: 'w-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), lesson: 1, order: 1 + Math.max(0, ...State.items.map(i => i.order)), shona: '', english: '', when: '', note: '', who: 'any', art: '', emoji: '', checked: false, hasAudio: false, hasPhoto: false };
-  const f = {}, pickLesson = id ? null : h('select', null, LESSONS.map(l => h('option', { value: String(l.n) }, `Lesson ${l.n}: ${l.title}`))), field = (k, label, hint, tag = 'input') => h('label.field', null, label, f[k] = h(tag, { value: it[k] || '', maxlength: k === 'note' ? 1000 : 300, autocorrect: 'off', autocapitalize: 'sentences', spellcheck: 'false' }), hint && h('small', null, hint));
+  const f = {}, pickLesson = id ? null : h('select', null, LESSONS.map(l => h('option', { value: String(l.n) }, `Lesson ${lessonNo(l)}: ${l.title}`))), field = (k, label, hint, tag = 'input') => h('label.field', null, label, f[k] = h(tag, { value: it[k] || '', maxlength: k === 'note' ? 1000 : 300, autocorrect: 'off', autocapitalize: 'sentences', spellcheck: 'false' }), hint && h('small', null, hint));
   f.who = h('select', null, [['any', 'Anyone'], ['friend', 'A friend'], ['elder', 'An elder, or several people']].map(([v, t]) => h('option', { value: v }, t))); f.who.value = it.who;
   const collect = () => { const n = { ...itemByIdOr(it) }; for (const k of ['shona', 'english', 'when', 'note']) n[k] = f[k].value.trim(); n.who = f.who.value; if (pickLesson) n.lesson = Number(pickLesson.value); n.emoji = f.emoji.value.trim().slice(0, 16); if (n.emoji && n.emoji !== it.emoji) n.art = ''; return n; };
   const save = async () => { const n = collect(); if (!n.shona || !n.english) { toast('Please fill in the Shona and the English.'); return null; }
@@ -76,10 +88,17 @@ async function shrink(file) {
 function kidsTab() {
   return h('section', null, State.children.map(c => { const wk = weekDays().filter(d => c.days[d]).length, its = State.items.filter(i => c.prog[i.id]), hard = its.filter(i => isHard(c.prog[i.id]));
     return h('article.kid', null, h('div.row.left', null, h('span.icon', null, c.avatar), h('h2', null, c.name), h('button.btn', { onclick: () => childSheet(c) }, 'Edit')),
-      h('p', null, `Practised ${wk} ${wk === 1 ? 'day' : 'days'} this week, ${Object.keys(c.days).length} in all. Lessons finished: ${Object.keys(c.lessons).filter(k => k !== '0').length}. Family challenges done: ${Object.keys(c.challenges).length}.`),
+      h('p', null, `Practised ${wk} ${wk === 1 ? 'day' : 'days'} this week, ${Object.keys(c.days).length} in all. Lessons finished: ${Object.keys(c.lessons).filter(k => k !== '0').length}. Family challenges done: ${Object.keys(c.challenges).length}.`), nextLine(c),
       h('p', null, h('b', null, 'Finding hard: '), hard.length ? hard.map(i => i.role === 'sound' ? `the sound ${i.shona}` : i.shona).join(' · ') : its.length ? 'nothing right now' : 'no practice yet'),
       its.length ? h('div.scroll', null, h('table', null, h('thead', null, h('tr', null, ['Word', 'How well known', 'Right first try', 'Missed', 'Said aloud', 'Comes back'].map(t => h('th', null, t)))), h('tbody', null, its.map(i => { const p = c.prog[i.id]; return h('tr', null, h('td', null, i.role === 'sound' ? `Sound: ${i.shona}` : i.shona), h('td', { 'aria-label': `${p.box} of 5` }, '●'.repeat(p.box) + '○'.repeat(5 - p.box)), h('td', null, String(p.ok)), h('td', null, String(p.miss)), h('td', null, String(p.said)), h('td', null, !p.due || p.due <= today() ? 'Today' : p.due)); })))) : null); }),
     h('button.btn.primary', { onclick: () => childSheet(null) }, '＋ Add a child'));
+}
+// What the child needs before the next lesson, and a way for a grown-up to open it now.
+function nextLine(c) {
+  const l = nextLesson(c), wait = LESSONS.find(x => !c.lessons[x.n]); if (!l) return h('p', null, h('b', null, 'Next lesson: '), wait ? `Lesson ${lessonNo(wait)}, ${wait.title}, is waiting for you to record and check its words.` : 'all lessons finished.');
+  const w = waitingFor(c, l), name = `Lesson ${lessonNo(l)}, ${l.title}`; if (!w) return h('p', null, h('b', null, 'Next lesson: '), `${name}. It is open now.`);
+  return h('div', null, h('p', null, h('b', null, 'Next lesson: '), `${name}. Opens when ${w.need} words from Lesson ${lessonNo(w.last)} are known (${w.have} so far, each needs a right answer on two different days) and the family challenge is ticked (${w.did ? 'done' : 'not yet'}).`),
+    h('button.btn', { onclick: () => guard(async () => { await Store.saveChild({ ...c, open: { ...c.open, [l.n]: today() } }); refresh(); }) }, `Open Lesson ${lessonNo(l)} now`));
 }
 function childSheet(c) {
   const name = h('input', { type: 'text', maxlength: 30, value: c ? c.name : '', autocomplete: 'off' }); let av = c ? c.avatar : AVATARS[State.children.length % AVATARS.length], ball = c ? c.ball : BALLS[State.children.length % 2];

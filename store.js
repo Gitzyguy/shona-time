@@ -19,7 +19,8 @@ const Store = (() => {
   const get = (s, key) => new Promise((ok, no) => { const o = db.transaction(s).objectStore(s), r = key === undefined ? o.getAll() : o.get(key); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
   const forget = key => { const u = urls.get(key); if (u) { URL.revokeObjectURL(u); urls.delete(key); } };
   const forgetAll = () => [...urls.keys()].forEach(forget);
-  const sort = () => State.items.sort((a, b) => (a.lesson || 99) - (b.lesson || 99) || a.order - b.order);
+  const place = n => { const i = GROUPS.findIndex(g => g.n === n); return i < 0 ? 999 : i; };
+  const sort = () => State.items.sort((a, b) => place(a.lesson) - place(b.lesson) || a.order - b.order);
   const S = {
     async init() {
       db = await open();
@@ -91,7 +92,8 @@ const Store = (() => {
         const steps = r.steps.slice(0, 200).filter(s => s && typeof s.t === 'string').map(s => ({ t: s.t.slice(0, 8), ...(okId(s.id) ? { id: s.id } : {}), ...(Array.isArray(s.pool) ? { pool: s.pool.filter(okId) } : {}), ...(Number.isInteger(s.n) ? { n: s.n } : {}) }));
         return [k, { at: str(r.at, 10), i: Math.max(0, Math.min(steps.length, num(r.i) | 0)), won: Math.max(0, num(r.won) | 0), steps }]; }));
       const dates = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => /^[\w-]{1,20}$/.test(k)));
-      const children = d.kind === 'full' ? (d.children || []).filter(c => c && okId(c.id)).map(c => ({ id: c.id, name: str(c.name, 30), avatar: str(c.avatar, 16), ball: str(c.ball, 16), days: dates(c.days), lessons: dates(c.lessons), challenges: dates(c.challenges), ...(Number.isFinite(c.stars) ? { stars: Math.max(0, c.stars | 0) } : {}), ...(c.resume ? { resume: cleanResume(c.resume) } : {}), ...(c.words ? { words: true } : {}),
+      const children = d.kind === 'full' ? (d.children || []).filter(c => c && okId(c.id)).map(c => ({ id: c.id, name: str(c.name, 30), avatar: str(c.avatar, 16), ball: str(c.ball, 16), days: dates(c.days), lessons: dates(c.lessons), challenges: dates(c.challenges), ...(Number.isFinite(c.stars) ? { stars: Math.max(0, c.stars | 0) } : {}), ...(c.resume ? { resume: cleanResume(c.resume) } : {}), ...(c.words ? { words: true } : {}), ...(c.open ? { open: dates(c.open) } : {}), ...(c.ticks ? { ticks: Object.fromEntries(Object.entries(c.ticks).filter(([k, v]) => /^\d{1,3}$/.test(k) && Array.isArray(v)).map(([k, v]) => [k, v.filter(Number.isInteger).slice(0, 9)])) } : {}),
+        ...(c.stick ? { stick: Object.fromEntries(Object.entries(c.stick).filter(([k, v]) => /^\d{1,3}-\d$/.test(k) && Array.isArray(v) && v.length === 2 && v.every(Number.isFinite)).map(([k, v]) => [k, v.map(x => Math.max(0, Math.min(1, x)))])) } : {}),
         prog: Object.fromEntries(Object.entries(c.prog || {}).filter(([k, p]) => okId(k) && p).map(([k, p]) => [k, { box: Math.max(0, Math.min(5, num(p.box) | 0)), due: /^\d{4}-\d\d-\d\d$/.test(p.due) ? p.due : '', ok: num(p.ok), miss: num(p.miss), said: num(p.said), recent: (Array.isArray(p.recent) ? p.recent : []).slice(-6).map(x => x ? 1 : 0) }])) })) : null;
       return { full: d.kind === 'full', made: str(d.made, 10), items, media, children, seeded: (Array.isArray(d.seeded) ? d.seeded : [1]).filter(Number.isInteger) };
     },
