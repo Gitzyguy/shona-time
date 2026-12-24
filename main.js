@@ -4,6 +4,8 @@
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   if ('speechSynthesis' in window) speechSynthesis.getVoices();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
-  State.children.length ? whoScreen() : welcomeScreen();
+  const only = State.children.length === 1 && State.children[0];
+  // A phone with just one grown-up on it goes straight to their page.
+  if (only && only.adult) { State.childId = only.id; homeScreen(); } else State.children.length ? whoScreen() : welcomeScreen();
   Family.start();
 })();

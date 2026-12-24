@@ -20,9 +20,9 @@ const bigTick = () => h('span.bigtick', { 'aria-hidden': 'true' }, '✓');
 const lockBtn = () => h('button.lock', { onclick: () => askPin(parentHome), 'aria-label': 'Grown-ups' }, '🔒 Grown-ups');
 
 function whoScreen() {
-  State.childId = null;
+  State.childId = null; document.body.classList.remove('grown');
   show(h('div.who', null, h('h1', null, 'Who is playing?'),
-    h('div.faces', null, State.children.map(c => h('button.face', { onclick: () => { State.childId = c.id; homeScreen(); } }, h('span', null, c.avatar), c.name, h('small', null, `⭐ ${starsOf(c)}`)))), lockBtn()));
+    h('div.faces', null, State.children.map(c => h('button.face', { onclick: () => { State.childId = c.id; homeScreen(); } }, h('span', null, c.avatar), c.name, h('small', null, c.adult ? plural(Object.keys(c.prog).length, 'phrase') : `⭐ ${starsOf(c)}`)))), lockBtn()));
   Family.resting(whoScreen);
 }
 
@@ -50,7 +50,7 @@ const backTop = (...more) => h('header.top', null, h('button.round', { onclick: 
 
 function homeScreen() {
   document.getElementById('toast').className = '';
-  const c = kid(); if (!c) return whoScreen(); c.stars = starsOf(c);
+  const c = kid(); if (!c) return whoScreen(); document.body.classList.toggle('grown', !!c.adult); if (c.adult) return adultHome(); c.stars = starsOf(c);
   const lessons = lessonsFor(c), week = weekDays(), n = week.filter(d => c.days[d]).length;
   const top = h('header.top', null, h('button.me', { onclick: whoScreen, 'aria-label': `${c.name}. Change player` }, h('span', null, c.avatar), c.name),
     h('div.week', { role: 'img', 'aria-label': `${n} practice days this week` }, Array.from({ length: Math.max(5, n) }, (_, i) => h(i < n ? 'span.on' : 'span', null, c.ball))), starPill(c.stars), lockBtn());
@@ -104,6 +104,7 @@ const MAKE = {
   mem: s => memoryStep(s.pool.map(readyId).filter(Boolean)), say: s => sayStep(readyId(s.id)), clap: s => clapStep(readyId(s.id)),
   chal: s => challengeStep(LESSONS.find(l => l.n === s.n)), snd: s => soundStep(readyId(s.id)), start: s => startStep(readyId(s.id), readySounds()),
   apart: s => apartStep(readyId(s.id)), build: s => buildStep(readyId(s.id), s.n),
+  meet: s => meetStep(readyId(s.id)), mean: s => meanStep(readyId(s.id), s.pool.map(readyId).filter(Boolean)), how: s => howStep(readyId(s.id)),
   hunt: s => huntStep(readyId(s.id), SCENES[s.n]), draw: s => drawStep(readyId(s.id)), talk: s => talkStep(TALK[s.n]),
 };
 // A step can only run if its words are still there: a parent may have changed them since.
@@ -126,21 +127,25 @@ function runSession(fresh, key, onFinish) {
   const place = () => { if (key) (c.resume = c.resume || {})[key] = { at: today(), i, won, steps }; };
   const ctx = {
     requeue(it, pool) { if (missed.has(it.id)) return; missed.add(it.id); steps.splice(Math.min(steps.length, i + 3), 0, { t: 'find', id: it.id, pool: ids(pool) }); },
+    again(step) { const k = step.t + step.id; if (missed.has(k)) return; missed.add(k); steps.splice(Math.min(steps.length, i + 3), 0, step); }, // asked once more a little later
+    drop(id) { for (let k = steps.length - 1; k >= i; k--) if (steps[k].id === id && steps[k].t !== 'talk') steps.splice(k, 1); }, // the learner knows it already
     // A star for every right answer, saved at once. "passed" means this step need not be repeated.
-    star(text, passed) { won++; c.stars = starsOf(c) + 1; pill.replaceWith(pill = starPill(c.stars)); pill.classList.add('pop'); if (passed) place(); saveKid();
+    star(text, passed) { won++; if (c.adult) { if (passed) place(); return saveKid(); } c.stars = starsOf(c) + 1; pill.replaceWith(pill = starPill(c.stars)); pill.classList.add('pop'); if (passed) place(); saveKid();
       cheerWord = won % 3 === 1 ? praiseItem() : null; praise(cheerWord ? cheerWord.shona : text); },
     // The chime, and for every third star the parent's own praise.
-    async cheer() { const w = cheerWord; await Sound.chime(); if (w && live()) await Sound.item(w); },
+    async cheer() { if (c.adult) return; const w = cheerWord; await Sound.chime(); if (w && live()) await Sound.item(w); },
   };
   let pill = starPill(starsOf(c)), cheerWord = null;
   const ball = h('span.ball', null, c.ball), bar = h('div.pitch', { 'aria-hidden': 'true' }, ball, h('span.goal', null, c.ball === '🏀' ? '🗑️' : '🥅'));
+  if (c.adult) { bar.className = 'abar'; bar.replaceChildren(h('i')); }
   if (c.ball === '🏀') bar.lastChild.replaceChildren(h('i.hoop'));
   const stage = h('div.stage'), hear = h('button.round', { 'aria-label': 'Hear it again' }, '🔊');
-  const me = show(h('div.session', null, h('header.top', null, h('button.round', { onclick: homeScreen, 'aria-label': 'Go home' }, '✕'), bar, pill, wordsBtn(), hear), stage));
+  const me = show(h('div.session', null, h('header.top', null, h('button.round', { onclick: homeScreen, 'aria-label': 'Go home' }, '✕'), bar, ...(c.adult ? [] : [pill, wordsBtn()]), hear), stage));
+  document.body.classList.toggle('words', !!(c.words || c.adult));
   const live = () => me === screenNo;
   const next = async () => {
-    if (!live()) return; ball.style.left = `calc(${100 * i / steps.length}% - ${38 * i / steps.length}px)`;
-    if (i >= steps.length) { c.days[today()] = (c.days[today()] || 0) + 1; if (key && c.resume) delete c.resume[key]; const had = stickersOf(c).length; if (onFinish) onFinish(c); await saveKid(); return live() && finishScreen(won, stickersOf(c).slice(had)); }
+    if (!live()) return; if (c.adult) bar.firstChild.style.width = `${100 * i / steps.length}%`; ball.style.left = `calc(${100 * i / steps.length}% - ${38 * i / steps.length}px)`;
+    if (i >= steps.length) { c.days[today()] = (c.days[today()] || 0) + 1; if (key && c.resume) delete c.resume[key]; const had = stickersOf(c).length; if (onFinish) onFinish(c); await saveKid(); return live() && c.adult ? adultDone(won, key) : live() && finishScreen(won, stickersOf(c).slice(had)); }
     if (++sitting === 6 && !c.days[today()]) c.days[today()] = 1; // five steps done counts as a practice day
     place(); saveKid();
     const step = steps[i++]; let used = false; Sound.stop(); Sound.cancel(); stage.replaceChildren();

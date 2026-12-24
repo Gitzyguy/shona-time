@@ -1,5 +1,5 @@
 'use strict';
-const AVATARS = ['🐶', '🦁', '🐘', '🦒', '🦓', '🐆', '🐒', '🦉', '🐢', '🎨', '🦋'], BALLS = ['⚽', '🏀'];
+const AVATARS = ['🐶', '🦁', '🐘', '🦒', '🦓', '🐆', '🐒', '🦉', '🐢', '🎨', '🦋'], BALLS = ['⚽', '🏀'], GROWN = ['🌻', '🌺', '🦋', '🌍', '📖', '🎧', '☕', '🌙'];
 let tab = 'words';
 function askPin(then) {
   if (!State.cfg.pin) return setPin(then);
@@ -157,12 +157,14 @@ async function shrink(file) {
 }
 
 function kidsTab() {
+  const grownLine = c => { const all = learntOf(c); return h('p', null, `Learning from the grown-up lessons. Lessons finished: ${Object.keys(c.lessons).length}. Phrases met: ${all.length}, known: ${all.filter(i => known(c, i)).length}. Due for review: ${dueOf(c).length}.`); };
   return h('section', null, State.children.map(c => { const wk = weekDays().filter(d => c.days[d]).length, its = State.items.filter(i => c.prog[i.id]), hard = its.filter(i => isHard(c.prog[i.id]));
     return h('article.kid', null, h('div.row.left', null, h('span.icon', null, c.avatar), h('h2', null, c.name), h('button.btn', { onclick: () => childSheet(c) }, 'Edit')),
-      h('p', null, `Practised ${wk} ${wk === 1 ? 'day' : 'days'} this week, ${Object.keys(c.days).length} in all. Lessons finished: ${Object.keys(c.lessons).filter(k => k !== '0').length}. Family challenges done: ${Object.keys(c.challenges).length}.`), nextLine(c),
+      c.adult ? grownLine(c) : h('p', null, `Practised ${wk} ${wk === 1 ? 'day' : 'days'} this week, ${Object.keys(c.days).length} in all. Lessons finished: ${Object.keys(c.lessons).filter(k => k !== '0').length}. Family challenges done: ${Object.keys(c.challenges).length}.`), !c.adult && nextLine(c),
       h('p', null, h('b', null, 'Finding hard: '), hard.length ? hard.map(i => i.role === 'sound' ? `the sound ${i.shona}` : i.shona).join(' · ') : its.length ? 'nothing right now' : 'no practice yet'),
       its.length ? h('div.scroll', null, h('table', null, h('thead', null, h('tr', null, ['Word', 'How well known', 'Right first try', 'Missed', 'Said aloud', 'Comes back'].map(t => h('th', null, t)))), h('tbody', null, its.map(i => { const p = c.prog[i.id]; return h('tr', null, h('td', null, i.role === 'sound' ? `Sound: ${i.shona}` : i.shona), h('td', { 'aria-label': `${p.box} of 5` }, '●'.repeat(p.box) + '○'.repeat(5 - p.box)), h('td', null, String(p.ok)), h('td', null, String(p.miss)), h('td', null, String(p.said)), h('td', null, !p.due || p.due <= today() ? 'Today' : p.due)); })))) : null); }),
-    h('button.btn.primary', { onclick: () => childSheet(null) }, '＋ Add a child'));
+    h('div.row.left', null, h('button.btn.primary', { onclick: () => childSheet(null) }, '＋ Add a child'), h('button.btn', { onclick: () => childSheet(null, true) }, '＋ Add a grown-up')),
+    h('p', null, h('small', null, 'A grown-up gets the same recordings with the written words, notes and a phrasebook.')));
 }
 // What the child needs before the next lesson, and a way for a grown-up to open it now.
 function nextLine(c) {
@@ -171,12 +173,12 @@ function nextLine(c) {
   return h('div', null, h('p', null, h('b', null, 'Next lesson: '), `${name}. Opens when ${w.need} words from Lesson ${lessonNo(w.last)} are known (${w.have} so far, each needs a right answer on two different days) and the family challenge is ticked (${w.did ? 'done' : 'not yet'}).`),
     h('button.btn', { onclick: () => guard(async () => { await Store.saveChild({ ...c, open: { ...c.open, [l.n]: today() } }); refresh(); }) }, `Open Lesson ${lessonNo(l)} now`));
 }
-function childSheet(c) {
-  const name = h('input', { type: 'text', maxlength: 30, value: c ? c.name : '', autocomplete: 'off' }); let av = c ? c.avatar : AVATARS[State.children.length % AVATARS.length], ball = c ? c.ball : BALLS[State.children.length % 2];
+function childSheet(c, adult = !!(c && c.adult)) {
+  const name = h('input', { type: 'text', maxlength: 30, value: c ? c.name : '', autocomplete: 'off' }); const faces = adult ? GROWN : AVATARS; let av = c ? c.avatar : faces[State.children.length % faces.length], ball = c ? c.ball : BALLS[State.children.length % 2];
   const pick = (list, get, set) => { const row = h('div.row.pick'); const draw = () => row.replaceChildren(...list.map(a => h('button', { 'aria-pressed': String(a === get()), onclick: () => { set(a); draw(); } }, a))); draw(); return row; };
-  sheet(c ? 'Edit child' : 'Add a child', [h('label.field', null, 'Name or initials', name, h('small', null, 'Stays on this device.')), pick(AVATARS, () => av, v => av = v), pick(BALLS, () => ball, v => ball = v),
+  sheet(adult ? (c ? 'Edit grown-up' : 'Add a grown-up') : c ? 'Edit child' : 'Add a child', [h('label.field', null, 'Name or initials', name, h('small', null, 'Stays on this device.')), pick(faces, () => av, v => av = v), !adult && pick(BALLS, () => ball, v => ball = v),
     h('div.row', null, c && h('button.btn.danger', { onclick: () => confirmSheet(`Remove ${c.name}?`, 'This deletes their progress from this device.', 'Remove', async () => { await Store.deleteChild(c.id); refresh(); }) }, 'Remove'), h('button.btn', { onclick: () => closeSheet() }, 'Cancel'),
-      h('button.btn.primary', { onclick: () => { const n = name.value.trim(); if (!n) return toast('Please type a name or initials.'); guard(async () => { await Store.saveChild(c ? { ...c, name: n, avatar: av, ball } : { id: 'c-' + Date.now().toString(36), name: n, avatar: av, ball, prog: {}, days: {}, lessons: {}, challenges: {} }); refresh(); }); } }, 'Save'))]);
+      h('button.btn.primary', { onclick: () => { const n = name.value.trim(); if (!n) return toast('Please type a name or initials.'); guard(async () => { await Store.saveChild(c ? { ...c, name: n, avatar: av, ball } : { id: 'c-' + Date.now().toString(36), name: n, avatar: av, ball, prog: {}, days: {}, lessons: {}, challenges: {}, ...(adult ? { adult: true } : {}) }); refresh(); }); } }, 'Save'))]);
 }
 
 // ---- A folder picked once (Chrome only, iPads do not offer it). The browser keeps it in cfg, so it never goes into a backup file. ----

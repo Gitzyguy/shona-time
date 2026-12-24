@@ -9,17 +9,17 @@ const Sound = (() => {
   addEventListener('pointerup', () => { if (unlocked) return; unlocked = true; if (el.paused && !finish) { el.src = SILENT; el.play().catch(() => { unlocked = false; }); }
     try { if ('speechSynthesis' in window && State.cfg.readAloud !== false) speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch {} }, true);
   function stop() { if (finish) finish(false); el.pause(); try { speechSynthesis.cancel(); } catch {} }
-  function playUrl(url) {
+  function playUrl(url, rate = 1) {
     stop(); if (!url) return Promise.resolve(false);
     return new Promise(ok => {
       const end = r => { if (finish !== end) return; finish = null; clearTimeout(t); el.onended = el.onerror = null; ok(r); };
       const t = setTimeout(() => { el.pause(); end(false); }, 30000);
       finish = end; el.onended = () => end(true); el.onerror = () => end(false);
-      el.src = url; el.play().catch(() => end(false));
+      el.src = url; el.defaultPlaybackRate = el.playbackRate = rate; el.play().catch(() => end(false));
     });
   }
   function english(text) {
-    stop(); if (State.cfg.readAloud === false || !('speechSynthesis' in window)) return Promise.resolve();
+    stop(); if (State.cfg.readAloud === false || isAdult() || !('speechSynthesis' in window)) return Promise.resolve();
     const v = speechSynthesis.getVoices().filter(v => v.localService && /^en/i.test(v.lang)); if (!v.length) return Promise.resolve();
     return new Promise(ok => {
       const u = new SpeechSynthesisUtterance(text); u.voice = v.find(x => /US/i.test(x.lang) && x.default) || v.find(x => /US/i.test(x.lang)) || v[0]; u.lang = u.voice.lang; u.rate = .95;
@@ -107,5 +107,5 @@ const Sound = (() => {
     }
     return playUrl(chimeUrl);
   }
-  return { chime, fromFile: f => tidy(f, true), split, clip, pieces, stop, playUrl, english, item: async i => playUrl(await Store.url('a:' + i.id)), start, finishRec, cancel, recording: () => !!rec };
+  return { chime, fromFile: f => tidy(f, true), split, clip, pieces, stop, playUrl, english, item: async (i, rate) => playUrl(await Store.url('a:' + i.id), rate), start, finishRec, cancel, recording: () => !!rec };
 })();

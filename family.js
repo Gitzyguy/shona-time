@@ -3,7 +3,7 @@
 // It is all kept in one private GitHub repository. This is the only place the app ever talks to, and only once a
 // parent has set it up. Everything is locked on this device before it leaves (AES-GCM), so what GitHub holds cannot be read.
 // The GitHub key and the lock stay in this device's cfg and in the setup file, and never go into a backup file.
-const BUILD = 16; // the number in sw.js. A device that has just updated looks again, in case it was too old for some of the words.
+const BUILD = 17; // the number in sw.js. A device that has just updated looks again, in case it was too old for some of the words.
 const Family = (() => {
   const API = 'https://api.github.com/repos/Gitzyguy/shona-family/', README = 'Recordings for Shona Time, written by the app. They are locked and only open on the family\'s own devices.\n';
   let branch = 'main', pending = null, running = null, last = 0, waiting = null;

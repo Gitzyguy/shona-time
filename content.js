@@ -300,3 +300,33 @@ const VOICES = [
   { who: 'Gogo', ids: ['l10-wakadiiwo', 'l10-famba', 'b79-unenzara', 'b79-unenyota', 'b74-unodachii'] },
   { who: 'Sekuru', ids: ['l12-zitarako', 'b78-kuitachii', 'b76-unoonachii', 'b72-ndiani', 'b77-yakaitasei'] },
 ];
+
+// ---- For grown-ups who are learning. Every Shona word here is already in a phrase or a note above. ----
+// How each lesson works, by lesson number.
+const HOW = {
+  1: 'Shona changes with who you are talking to. The -i at the end of "Mhoroi" shows respect to an elder. You also use it when you speak to several people.',
+  2: 'The word for "my" comes after the person. Use "vangu" for a parent or grandparent, to show respect, and "yangu" with "hanzvadzi".',
+  11: 'You can use all of these with anyone.',
+  12: 'Goodbye depends on who is staying behind: "Sara" to one friend, "Sarai" to an elder or to several people.',
+  4: '"Ndokumbirawo" means "please may I have". Put any food or drink after it.',
+  14: 'For the moments when a chat gets stuck. "Tauraizve" and "Ndinokudai" end in the respectful -i.',
+  9: '"Ndine" means "I have", so in Shona you say "I have hunger" and "I have thirst".',
+  8: '"Ndiri" and then a word that starts with "ku-" says what you are doing right now.',
+  10: 'A whole conversation. Gogo says "wakadiiwo" to someone younger. You say "makadii" to Gogo.',
+  3: 'These are for counting aloud. With real things, the start of the number can change.',
+  13: 'Six to ten, for counting aloud.',
+  6: '"Ndiri kuona" means "I see". Put any animal after it.',
+  5: '"Bata" means "touch". This is how you speak to a friend or a child.',
+  7: 'The colour comes after the thing. The two borrowed from English, green and blue, start with "ye-".',
+};
+// A tip for one phrase. It shows only while the phrase still has the wording above.
+const TIPS = {
+  'l1-mhoro': '"Hesi" and "Ndeipi" are also used with friends.', 'l1-makadii': '"Makadini?" is also heard.', 'l1-ndiripo': 'To a friend the ending would be "wakadiiwo?".',
+  'l1-mvura': '"Ndinokumbirawo mvura" is fine too.', 'l1-maita': '"Maita" and "Mazvita" are also used. Clap gently with cupped hands as you say it.',
+  'l2-hanzvadzi': 'Not for two brothers or two sisters.', 'l11-hongu': 'This is the polite yes. "Ehe" is the everyday one.', 'l11-aiwa': '"Kwete" also means no. Which one fits depends on the moment.', 'l3-1': '"Imwe" is also used.',
+  'l12-zitarangu': 'Add your own name at the end.', 'l12-zitarako': 'To an elder: "Munonzi ani?".', 'l8-kutamba': 'The same word also means dancing.', 'l8-kuverenga': 'The same word also means counting.',
+  'l14-tauraizve': 'To a friend: "Taurazve". You can also ask "Matii?" (what did you say?), or "Watii?" to a friend.', 'l14-ndaguta': 'To turn down more food politely: "Maita basa, ndaguta".', 'l14-ndinokudai': 'To your children or a friend: "Ndinokuda".',
+  'l9-ndasuwa': '"Ndakusuwa" is "I miss you".', 'l10-makadii': 'For Sekuru: "Makadii, Sekuru?".', 'l10-ndafara': 'To a friend, leave off the last -i: "Ndafara kukuona".', 'b78-kuitachii': 'To an elder: "Muri kuitei?".',
+};
+// When to say it, where the line above is written for the parent who records.
+const WHEN = { 'l12-zitarangu': 'Saying who you are.', 'l1-mvura': 'Asking politely.', 'x-wagona': 'When someone does something well.', 'l10-wakadiiwo': 'Gogo answers someone younger.', 'l10-famba': 'Gogo says this to one person who is leaving.' };
