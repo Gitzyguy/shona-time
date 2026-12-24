@@ -156,6 +156,7 @@ const progOf = (c, id) => c.prog[id] || (c.prog[id] = blankProg());
 // Known means right on two different days. Once earned it stays, so one slip never takes a star away.
 const knows = p => !!p && (!!p.knew || p.box >= 2);
 function mark(child, id, right) {
+  if (State.gate && !State.gate()) return; // a question gone back to is not counted twice
   const p = progOf(child, id), keep = () => { if (knows(p)) p.knew = 1; }; keep(); p.recent = [...p.recent, right ? 1 : 0].slice(-6);
   if (right) { p.ok++; if (!p.due || p.due <= today()) { p.box = Math.min(5, p.box + 1); p.due = plusDays(GAP_DAYS[p.box]); } }
   // A miss moves the word back one step, not to the start, and brings it back tomorrow (today if it is brand new).

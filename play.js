@@ -83,9 +83,10 @@ function gamesScreen() { show(h('div.session', null, backTop(), h('div.stage', n
 function shutScreen(l) {
   const c = kid(), w = waitingFor(c, l); if (!w) return runLesson(l);
   const its = readyItems(w.last.n), waiting = its.some(i => !known(c, i) && c.prog[i.id] && c.prog[i.id].due > today()), left = its.some(i => !known(c, i) && !(c.prog[i.id] && c.prog[i.id].due > today()));
-  const say = [w.have < w.need ? (left || !waiting ? 'Play today to learn your words.' : 'You practised those words today. Play again tomorrow.') : '', w.did ? '' : 'Do your family challenge.'].filter(Boolean).join(' ');
+  const half = Math.min(w.need - w.have, its.filter(i => !known(c, i) && c.prog[i.id] && c.prog[i.id].box > 0).length), rest = w.need - w.have - half;
+  const say = [w.have < w.need ? (left || !waiting ? 'You still have words to practise today. Tap the stars to play.' : `Great practice! ${w.have ? `You know ${w.have} of ${w.need} words. ` : ''}Come back tomorrow for more stars.`) : '', w.did ? '' : 'Do your family challenge.'].filter(Boolean).join(' ');
   show(h('div.session', null, backTop(h('button.round', { onclick: () => Sound.english(say), 'aria-label': 'Hear it again' }, '🔊')), h('div.stage', null, h('h1', null, `Lesson ${lessonNo(l)} opens when...`),
-    h('div.needs', null, h('button.need' + (w.have >= w.need ? '.ok' : ''), { onclick: runPractice }, h('span.box', null, w.have >= w.need ? '✓' : ''), h('span', null, 'You know your words', h('span.dots', { role: 'img', 'aria-label': `${w.have} of ${w.need} words` }, '⭐'.repeat(w.have), h('i', null, '⭐'.repeat(w.need - w.have))))),
+    h('div.needs', null, h('button.need' + (w.have >= w.need ? '.ok' : ''), { onclick: runPractice }, h('span.box', null, w.have >= w.need ? '✓' : ''), h('span', null, 'Learn your words', h('small', null, 'Half a star today, the other half another day'), h('span.dots', { role: 'img', 'aria-label': `${w.have} of ${w.need} words` }, '⭐'.repeat(w.have), Array.from({ length: half }, () => h('span.half', null, h('i', null, '⭐'), h('b', null, '⭐'))), h('i', null, '⭐'.repeat(rest))))),
       h('button.need' + (w.did ? '.ok' : ''), { onclick: () => w.did ? 0 : challengeScreen(w.last) }, h('span.box', null, w.did ? '✓' : ''), h('span', null, '🏡 You did your challenge'))), h('p.cap', null, say))));
   Sound.english(say);
 }
@@ -123,33 +124,38 @@ function savedPlan(key) {
 }
 // key: where to save the child's place ('l1', 's', 'p', 'b'). Short games have none.
 function runSession(fresh, key, onFinish) {
-  const c = kid(), saved = key && savedPlan(key), steps = saved ? saved.steps : fresh; let i = saved ? saved.i : 0, won = saved ? saved.won : 0, sitting = 0; const missed = new Set();
-  const place = () => { if (key) (c.resume = c.resume || {})[key] = { at: today(), i, won, steps }; };
+  const c = kid(), saved = key && savedPlan(key), steps = saved ? saved.steps : fresh; let i = saved ? saved.i : 0, won = saved ? saved.won : 0, sitting = 0; const missed = new Set(), hadStickers = new Set(stickersOf(c).map(x => x.id));
+  // The learner can go back. "top" is the furthest place reached, and is what gets saved. "counted" holds how many
+  // answers (m) and stars (s) each step has already given, so doing one again adds nothing.
+  let top = i, now = { m: 0, s: 0 }, was = now, counts = true, visit = 0, leave = () => {}; const counted = new Map(steps.slice(0, i).map(s => [s, { m: 1e9, s: 1e9 }]));
+  const place = () => { top = Math.max(top, i); if (key) (c.resume = c.resume || {})[key] = { at: today(), i: top, won, steps }; };
+  const insert = step => { const at = Math.min(steps.length, i + 3); steps.splice(at, 0, step); if (at < top) top++; };
   const ctx = {
-    requeue(it, pool) { if (missed.has(it.id)) return; missed.add(it.id); steps.splice(Math.min(steps.length, i + 3), 0, { t: 'find', id: it.id, pool: ids(pool) }); },
-    again(step) { const k = step.t + step.id; if (missed.has(k)) return; missed.add(k); steps.splice(Math.min(steps.length, i + 3), 0, step); }, // asked once more a little later
-    drop(id) { for (let k = steps.length - 1; k >= i; k--) if (steps[k].id === id && steps[k].t !== 'talk') steps.splice(k, 1); }, // the learner knows it already
+    requeue(it, pool) { if (!counts || missed.has(it.id)) return; missed.add(it.id); insert({ t: 'find', id: it.id, pool: ids(pool) }); },
+    again(step) { const k = step.t + step.id; if (!counts || missed.has(k)) return; missed.add(k); insert(step); }, // asked once more a little later
+    drop(id) { for (let k = steps.length - 1; k >= i; k--) if (steps[k].id === id && steps[k].t !== 'talk') { steps.splice(k, 1); if (k < top) top--; } }, // the learner knows it already
     // A star for every right answer, saved at once. "passed" means this step need not be repeated.
-    star(text, passed) { won++; if (c.adult) { if (passed) place(); return saveKid(); } c.stars = starsOf(c) + 1; pill.replaceWith(pill = starPill(c.stars)); pill.classList.add('pop'); if (passed) place(); saveKid();
+    star(text, passed) { cheerWord = null; if (++now.s <= was.s) return; was.s = now.s; won++; if (c.adult) { if (passed) place(); return saveKid(); } c.stars = starsOf(c) + 1; pill.replaceWith(pill = starPill(c.stars)); pill.classList.add('pop'); if (passed) place(); saveKid();
       cheerWord = won % 3 === 1 ? praiseItem() : null; praise(cheerWord ? cheerWord.shona : text); },
     // The chime, and for every third star the parent's own praise.
-    async cheer() { if (c.adult) return; const w = cheerWord; await Sound.chime(); if (w && live()) await Sound.item(w); },
+    async cheer() { if (c.adult) return; const w = cheerWord, v = visit; await Sound.chime(); if (w && live() && v === visit) await Sound.item(w); },
   };
   let pill = starPill(starsOf(c)), cheerWord = null;
   const ball = h('span.ball', null, c.ball), bar = h('div.pitch', { 'aria-hidden': 'true' }, ball, h('span.goal', null, c.ball === '🏀' ? '🗑️' : '🥅'));
   if (c.adult) { bar.className = 'abar'; bar.replaceChildren(h('i')); }
   if (c.ball === '🏀') bar.lastChild.replaceChildren(h('i.hoop'));
-  const stage = h('div.stage'), hear = h('button.round', { 'aria-label': 'Hear it again' }, '🔊');
-  const me = show(h('div.session', null, h('header.top', null, h('button.round', { onclick: homeScreen, 'aria-label': 'Go home' }, '✕'), bar, ...(c.adult ? [] : [pill, wordsBtn()]), hear), stage));
+  const stage = h('div.stage'), hear = h('button.round', { 'aria-label': 'Hear it again' }, '🔊'), back = h('button.round.back', { 'aria-label': 'Go back one', hidden: true, onclick: () => { if (i < 2 || !live()) return; leave(); i -= 2; const p = document.getElementById('praise'); if (p) p.className = ''; next(); } }, '⬅');
+  const me = show(h('div.session', null, h('header.top', null, h('button.round', { onclick: homeScreen, 'aria-label': 'Go home' }, '✕'), back, bar, ...(c.adult ? [] : [pill, wordsBtn()]), hear), stage));
   document.body.classList.toggle('words', !!(c.words || c.adult));
   const live = () => me === screenNo;
   const next = async () => {
     if (!live()) return; if (c.adult) bar.firstChild.style.width = `${100 * i / steps.length}%`; ball.style.left = `calc(${100 * i / steps.length}% - ${38 * i / steps.length}px)`;
-    if (i >= steps.length) { c.days[today()] = (c.days[today()] || 0) + 1; if (key && c.resume) delete c.resume[key]; const had = stickersOf(c).length; if (onFinish) onFinish(c); await saveKid(); return live() && c.adult ? adultDone(won, key) : live() && finishScreen(won, stickersOf(c).slice(had)); }
-    if (++sitting === 6 && !c.days[today()]) c.days[today()] = 1; // five steps done counts as a practice day
+    if (i >= steps.length) { c.days[today()] = (c.days[today()] || 0) + 1; if (key && c.resume) delete c.resume[key]; if (onFinish) onFinish(c); await saveKid(); return live() && c.adult ? adultDone(won, key) : live() && finishScreen(won, stickersOf(c).filter(x => !hadStickers.has(x.id))); }
+    if (i >= top && ++sitting === 6 && !c.days[today()]) c.days[today()] = 1; // five steps done counts as a practice day
     place(); saveKid();
-    const step = steps[i++]; let used = false; Sound.stop(); Sound.cancel(); stage.replaceChildren();
-    MAKE[step.t](step)(stage, () => { if (used) return; used = true; next(); }, { ...ctx, live: () => live() && !used, hear: f => { hear.onclick = f; } });
+    const step = steps[i++]; let used = false; if (!counted.has(step)) counted.set(step, { m: 0, s: 0 }); was = counted.get(step); now = { m: 0, s: 0 }; counts = true; visit++; back.hidden = i < 2; leave = () => { used = true; };
+    State.gate = () => { counts = ++now.m > was.m; if (counts) was.m = now.m; return counts; }; const replay = was.s > 0; Sound.stop(); Sound.cancel(); stage.replaceChildren();
+    MAKE[step.t](step)(stage, () => { if (used) return; used = true; next(); }, { ...ctx, replay, live: () => live() && !used, hear: f => { hear.onclick = f; } });
   };
   next();
 }
@@ -210,13 +216,14 @@ const sayStep = it => (stage, done, ctx) => {
   const me = h('button.voice', { disabled: true, onclick: () => state === 'idle' && mine && Sound.playUrl(mine) }, h('span', null, kid().avatar), 'Me');
   const msg = h('p.cap', { role: 'status' }, 'Tap the microphone. Say it. Tap again.');
   const set = s => { state = s; mic.classList.toggle('rec', s === 'rec'); mic.textContent = s === 'rec' ? '⏹' : s === 'wait' ? '…' : '🎤'; mic.setAttribute('aria-label', s === 'rec' ? 'Stop' : 'Record'); };
-  async function begin() { set('wait'); try { await Sound.start(8000, finish); if (!ctx.live()) return; set('rec'); msg.textContent = 'Say it now!'; } catch (e) { if (ctx.live()) { set('idle'); msg.textContent = micMessage(e) + ' You can still say it out loud!'; } } }
+  async function begin() { set('wait'); try { await Sound.start(8000, finish); if (!ctx.live()) return; set('rec'); msg.textContent = 'Say it now!'; } catch (e) { if (ctx.live()) { set('idle'); msg.textContent = micMessage(e) + ' You can still say it out loud!'; ready(); } } }
   async function finish() {
     if (state !== 'rec') return; set('wait'); let b; try { b = await Sound.finishRec(); } catch (e) { if (ctx.live()) { set('idle'); msg.textContent = micMessage(e); } return; }
-    if (!b || !ctx.live()) return; drop(); mine = URL.createObjectURL(b); me.disabled = false; progOf(kid(), it.id).said++; const first = !starred; starred = true; if (first) ctx.star('You said it!', true); else saveKid(); msg.textContent = 'Listen to both!'; go.classList.add('hint');
+    if (!b || !ctx.live()) return; drop(); mine = URL.createObjectURL(b); me.disabled = false; ready(); if (!ctx.replay) progOf(kid(), it.id).said++; const first = !starred; starred = true; if (first) ctx.star('You said it!', true); else saveKid(); msg.textContent = 'Listen to both!'; go.classList.add('hint');
     set('idle'); if (first) await ctx.cheer(); if (ctx.live() && state === 'idle' && await Sound.item(it) && ctx.live() && state === 'idle') Sound.playUrl(mine);
   }
-  const go = nextBtn(() => { done(); drop(); });
+  // Small and grey until they have had a go, so it is not tapped by accident. It still works, for a day without a microphone.
+  const go = nextBtn(() => { done(); drop(); }), ready = () => go.classList.remove('skip'); go.classList.add('skip');
   stage.append(h('h1', null, 'Say it'), h('div.say', null, picture(it), it.role === 'sound' ? null : h('p.shona', { lang: 'sn' }, it.shona)), msg, h('div.row.voices', null, grown, mic, me, go));
   ctx.hear(() => state === 'idle' && Sound.item(it)); intro(ctx, 'Now you say it.', it);
 };
@@ -228,36 +235,45 @@ const clapStep = it => (stage, done, ctx) => {
 // 4. Family challenge: things to say or do away from the screen. The child comes back and ticks each one.
 const challengeText = l => l.challenge.steps.map(x => x[1]).join(' ');
 const challengeWords = l => h('div.row.voices', null, l.challenge.items.map(readyId).filter(Boolean).map(i => h('button.voice.wide', { onclick: () => Sound.item(i) }, h('span', null, '🔊'), i.english, sn(i))));
+const doneTicks = l => l.challenge.steps.every((_, k) => ((kid().ticks || {})[l.n] || []).includes(k));
+// The boxes to tick. "all" runs once, when the last one is ticked. again: the challenge had been done before.
+function tickRows(l, all) {
+  const c = kid(); let over = false; const ticked = () => (c.ticks || {})[l.n] || [];
+  const rows = l.challenge.steps.map(([e, t], k) => { const box = h('span.box'), b = h('button.need', { role: 'checkbox', onclick: async () => {
+    if (over) return; const on = ticked(), next = on.includes(k) ? on.filter(x => x !== k) : [...on, k]; c.ticks = { ...c.ticks, [l.n]: next }; draw();
+    if (doneTicks(l)) { over = true; const again = c.challenges[l.n]; c.challenges[l.n] = again || today(); await all(!!again); } else { saveKid(); if (next.includes(k)) { praise('Well done!'); Sound.chime(); } } } }, box, h('span.e', { 'aria-hidden': 'true' }, e), h('span', null, t));
+    return { b, draw1: () => { const on = ticked().includes(k); b.classList.toggle('ok', on); b.setAttribute('aria-checked', String(on)); box.textContent = on ? '✓' : ''; } }; });
+  const draw = () => rows.forEach(r => r.draw1()); draw(); return rows.map(r => r.b);
+}
 const challengeStep = l => (stage, done, ctx) => {
-  stage.append(h('h1', null, '🏡 Family challenge'), h('div.needs', null, l.challenge.steps.map(([e, t]) => h('button.need', { onclick: () => Sound.english(t) }, h('span.box.pic', null, e), h('span', null, t)))), challengeWords(l), h('p.cap', null, 'Go and do it. Then come back and tick it.'), h('div.row', null, nextBtn(done)));
-  const say = () => Sound.english(`${challengeText(l)} Then come back and tick it.`); ctx.hear(say); say();
+  const say = () => Sound.english(`${challengeText(l)} Tick the box when you have done it. If you cannot do it now, tap later.`), did = doneTicks(l);
+  const go = did ? nextBtn(done) : h('button.go.text.skip', { onclick: done }, 'Later ➜');
+  stage.append(h('h1', null, '🏡 Family challenge'), h('p.cap', null, 'Go and do it. Then tick the box.'), h('div.needs', null, tickRows(l, async again => { if (!again) ctx.star('You did it!', true); else { praise('You did it!'); saveKid(); } await ctx.cheer(); await wait(700); done(); })), challengeWords(l), h('div.row', null, go));
+  ctx.hear(say); say();
 };
 function challengeScreen(l) {
-  const c = kid(), say = () => Sound.english(`${challengeText(l)} Tick the box when you have done it.`); let over = false;
-  const ticked = () => (c.ticks || {})[l.n] || [];
-  const rows = l.challenge.steps.map(([e, t], k) => { const box = h('span.box'), b = h('button.need', { role: 'checkbox', onclick: async () => {
-    if (over) return; const on = ticked(), now = on.includes(k) ? on.filter(x => x !== k) : [...on, k]; c.ticks = { ...c.ticks, [l.n]: now }; draw(); saveKid();
-    if (now.length === l.challenge.steps.length) { over = true; const had = stickersOf(c).length, again = c.challenges[l.n]; c.challenges[l.n] = again || today(); if (!again) c.stars = starsOf(c) + 1; await saveKid(); praise('You did it!'); const me = screenNo; await Sound.chime(); await wait(500); if (me === screenNo) finishScreen(again ? 0 : 1, stickersOf(c).slice(had)); }
-    else if (now.includes(k)) { praise('Well done!'); Sound.chime(); } } }, box, h('span.e', { 'aria-hidden': 'true' }, e), h('span', null, t));
-    const draw1 = () => { const on = ticked().includes(k); b.classList.toggle('ok', on); b.setAttribute('aria-checked', String(on)); box.textContent = on ? '✓' : ''; }; return { b, draw1 }; });
-  const draw = () => rows.forEach(r => r.draw1()); draw();
+  const c = kid(), say = () => Sound.english(`${challengeText(l)} Tick the box when you have done it.`), had = new Set(stickersOf(c).map(x => x.id));
+  const rows = tickRows(l, async again => { if (!again) c.stars = starsOf(c) + 1; await saveKid(); praise('You did it!'); const me = screenNo; await Sound.chime(); await wait(500); if (me === screenNo) finishScreen(again ? 0 : 1, stickersOf(c).filter(x => !had.has(x.id))); });
   show(h('div.session', null, backTop(wordsBtn(), h('button.round', { onclick: say, 'aria-label': 'Hear it again' }, '🔊')),
-    h('div.stage', null, h('h1', null, '🏡 Family challenge'), h('p.cap', null, 'Did you do it? Tick the box.'), h('div.needs', null, rows.map(r => r.b)), challengeWords(l)))); say();
+    h('div.stage', null, h('h1', null, '🏡 Family challenge'), h('p.cap', null, 'Did you do it? Tick the box.'), h('div.needs', null, rows), challengeWords(l)))); say();
 }
 
 // ---- Stickers: two for finishing a lesson, one more for its challenge. They stick where the child puts them. ----
 const stickersOf = c => LESSONS.flatMap(l => l.stickers.map((e, k) => ({ id: `${l.n}-${k}`, e, has: k < 2 ? c.lessons[l.n] : c.challenges[l.n] }))).filter(x => x.has);
 function stickerScreen() {
-  const c = kid(), pic = drawing('book'), page = h('div.book', null, pic), tray = h('div.tray'); c.stick = c.stick || {};
+  const c = kid(), pic = drawing('book'), page = h('div.book', null, pic), tray = h('div.tray'); let picked = null; c.stick = c.stick || {};
+  const putBack = id => { delete c.stick[id]; picked = null; saveKid(); draw(); };
   const draw = () => {
     const mine = stickersOf(c), out = mine.filter(x => c.stick[x.id]), left = mine.filter(x => !c.stick[x.id]);
-    page.replaceChildren(pic, ...out.map(x => { const [px, py] = c.stick[x.id], b = h('button.stuck', { style: `left:${px * 100}%;top:${py * 100}%`, 'aria-label': 'Sticker ' + x.e }, x.e); drag(b, x); return b; }));
-    tray.replaceChildren(...(left.length ? left.map(x => h('button.peel', { 'aria-label': 'Put on sticker ' + x.e, onclick: () => { c.stick[x.id] = [.3 + Math.random() * .4, .4 + Math.random() * .3]; saveKid(); draw(); } }, x.e)) : [h('p.cap', null, mine.length ? 'Drag your stickers to move them. Finish a lesson or a challenge to win more.' : 'Finish a lesson to win stickers.')]));
+    page.replaceChildren(pic, ...out.map(x => { const [px, py] = c.stick[x.id], b = h('button.stuck' + (x.id === picked ? '.picked' : ''), { style: `left:${px * 100}%;top:${py * 100}%`, 'aria-label': 'Sticker ' + x.e }, x.e); drag(b, x); return b; }));
+    const pick = out.find(x => x.id === picked);
+    tray.replaceChildren(...(pick ? [h('button.putback', { onclick: () => putBack(pick.id) }, h('span', null, pick.e), ' ⬇ Put it back')] : []), ...(left.length ? left.map(x => h('button.peel', { 'aria-label': 'Put on sticker ' + x.e, onclick: () => { c.stick[x.id] = [.3 + Math.random() * .4, .4 + Math.random() * .3]; saveKid(); draw(); } }, x.e)) : [h('p.cap', null, pick ? '' : mine.length ? 'Drag a sticker to move it. Drag it down here to put it back. Finish a lesson or a challenge to win more.' : 'Finish a lesson to win stickers.')]));
   };
   function drag(b, x) {
-    b.onpointerdown = e => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch {} const r = page.getBoundingClientRect(); b.classList.add('held');
-      b.onpointermove = m => { c.stick[x.id] = [Math.max(.03, Math.min(.97, (m.clientX - r.left) / r.width)), Math.max(.05, Math.min(.95, (m.clientY - r.top) / r.height))]; b.style.left = c.stick[x.id][0] * 100 + '%'; b.style.top = c.stick[x.id][1] * 100 + '%'; };
-      b.onpointerup = b.onpointercancel = () => { b.onpointermove = b.onpointerup = b.onpointercancel = null; b.classList.remove('held'); saveKid(); }; };
+    b.onclick = e => { if (!e.detail) { picked = picked === x.id ? null : x.id; draw(); } }; // from a keyboard
+    b.onpointerdown = e => { const from = [e.clientX, e.clientY], home = c.stick[x.id]; let moved = false, out = false; e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch {} const r = page.getBoundingClientRect(); b.classList.add('held');
+      b.onpointermove = m => { if (!moved && Math.hypot(m.clientX - from[0], m.clientY - from[1]) < 8) return; moved = true; out = m.clientY > r.bottom; tray.classList.toggle('drop', out); b.classList.toggle('off', out); c.stick[x.id] = [Math.max(.03, Math.min(.97, (m.clientX - r.left) / r.width)), Math.max(.05, Math.min(.95, (m.clientY - r.top) / r.height))]; b.style.left = c.stick[x.id][0] * 100 + '%'; b.style.top = c.stick[x.id][1] * 100 + '%'; };
+      b.onpointerup = b.onpointercancel = () => { b.onpointermove = b.onpointerup = b.onpointercancel = null; b.classList.remove('held'); tray.classList.remove('drop'); if (out) return putBack(x.id); picked = moved || picked === x.id ? null : x.id; if (!moved) c.stick[x.id] = home; saveKid(); draw(); }; };
   }
   draw(); show(h('div.session', null, backTop(starPill(starsOf(c))), h('div.stage', null, h('h1', null, 'My stickers'), page, tray)));
 }
@@ -416,7 +432,9 @@ function runLesson(l) {
   const thanks = items.find(i => i.clap); if (thanks) S('clap', thanks.id);
   if (items.some(i => i.who === 'friend') && items.some(i => i.who === 'elder')) shuffle([items.find(i => i.who === 'friend'), items.find(i => i.who === 'elder')]).forEach(i => S('who', i.id));
   if (l.n !== 1) steps.push(...talksOf(l.n)); // the children had finished lesson 1 before chats existed
-  S('mem', '', items); shuffle(items).slice(0, 3).forEach(i => S('find', i.id, items));
+  // Every word is asked at least once, so they can all be known on the second day.
+  const asked = steps.filter(s => s.t === 'find' || s.t === 'who').map(s => s.id), left = shuffle(items.filter(i => !asked.includes(i.id)));
+  S('mem', '', items); [...left, ...shuffle(items.filter(i => asked.includes(i.id)))].slice(0, Math.max(3, left.length)).forEach(i => S('find', i.id, items));
   items.forEach(i => S('say', i.id)); S('chal', '', null, l.n);
   runSession(steps, 'l' + l.n, c => { c.lessons[l.n] = c.lessons[l.n] || today(); });
 }

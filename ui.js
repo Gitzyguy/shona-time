@@ -16,7 +16,7 @@ function picture(it) {
 const $app = () => document.getElementById('app');
 let screenNo = 0;
 // Every screen change stops sound and recording, so nothing carries over.
-function show(...kids) { screenNo++; const p = document.getElementById('praise'); if (p) p.className = ''; Sound.stop(); Sound.cancel(); closeSheet(); $app().replaceChildren(...kids.flat().filter(Boolean)); scrollTo(0, 0); return screenNo; }
+function show(...kids) { screenNo++; State.gate = null; const p = document.getElementById('praise'); if (p) p.className = ''; Sound.stop(); Sound.cancel(); closeSheet(); $app().replaceChildren(...kids.flat().filter(Boolean)); scrollTo(0, 0); return screenNo; }
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let toastT; function toast(msg) { const t = document.getElementById('toast'); t.textContent = msg; t.className = 'on'; clearTimeout(toastT); toastT = setTimeout(() => t.className = '', 4500); }
 let sheetClose = null;
