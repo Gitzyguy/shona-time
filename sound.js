@@ -27,23 +27,61 @@ const Sound = (() => {
       const t = setTimeout(end, 5000); finish = end; u.onend = u.onerror = end; speechSynthesis.speak(u);
     });
   }
-  // Tidy a recording: trim silence, even out loudness, save as WAV so every device can play it.
+  const RATE = 24000;
+  async function decode(blob) { const ac = new (window.AudioContext || window.webkitAudioContext)(); try { return await ac.decodeAudioData(await blob.arrayBuffer()); } catch { throw new Error('badfile'); } finally { ac.close().catch(() => {}); } }
+  // One channel, 24000 samples a second. lowCut leaves out the rumble below a voice, which can hide a pause.
+  async function samples(buf, lowCut) {
+    const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration * RATE)), RATE), src = off.createBufferSource(); src.buffer = buf; let from = src;
+    if (lowCut) { from = off.createBiquadFilter(); from.type = 'highpass'; from.frequency.value = 150; src.connect(from); }
+    from.connect(off.destination); src.start(); return (await off.startRendering()).getChannelData(0);
+  }
+  // Stretches of a recording, joined, evened out in loudness and written as a WAV file, so every device can play it.
+  function clip(x, parts) {
+    const n = parts.reduce((t, p) => t + p.b - p.a, 0), dv = new DataView(new ArrayBuffer(44 + n * 2)), s = (o, t) => [...t].forEach((c, i) => dv.setUint8(o + i, c.charCodeAt(0)));
+    let peak = 0, o = 44; for (const p of parts) for (let i = p.a; i < p.b; i++) peak = Math.max(peak, Math.abs(x[i])); const g = Math.min(8, .89 / (peak || 1));
+    s(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); s(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, RATE, true); dv.setUint32(28, RATE * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); s(36, 'data'); dv.setUint32(40, n * 2, true);
+    for (const p of parts) for (let i = p.a; i < p.b; i++, o += 2) dv.setInt16(o, Math.max(-1, Math.min(1, x[i] * g)) * 32767, true);
+    return new Blob([dv.buffer], { type: 'audio/wav' });
+  }
+  // Tidy one recording: trim the silence at both ends.
   async function tidy(blob, uploaded) {
-    const AC = window.AudioContext || window.webkitAudioContext, ac = new AC(); let buf;
-    try { buf = await ac.decodeAudioData(await blob.arrayBuffer()); } catch { if (uploaded) throw new Error('badfile'); return blob; } finally { ac.close().catch(() => {}); }
+    let buf; try { buf = await decode(blob); } catch (e) { if (uploaded) throw e; return blob; }
     if (uploaded && buf.duration > 20) throw new Error('toolong');
-    const rate = 24000, off = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration * rate)), rate), src = off.createBufferSource();
-    src.buffer = buf; src.connect(off.destination); src.start();
-    const x = (await off.startRendering()).getChannelData(0);
-    let peak = 0; for (const v of x) peak = Math.max(peak, Math.abs(v));
+    const x = await samples(buf); let peak = 0; for (const v of x) peak = Math.max(peak, Math.abs(v));
     if (peak < .004) throw new Error('silent');
     const th = Math.max(.004, peak * .04); let a = 0, b = x.length - 1;
     while (a < b && Math.abs(x[a]) < th) a++; while (b > a && Math.abs(x[b]) < th) b--;
-    a = Math.max(0, a - rate * .15 | 0); b = Math.min(x.length, b + rate * .3 | 0);
-    const n = b - a, g = Math.min(8, .89 / peak), dv = new DataView(new ArrayBuffer(44 + n * 2)), s = (o, t) => [...t].forEach((c, i) => dv.setUint8(o + i, c.charCodeAt(0)));
-    s(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); s(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, rate, true); dv.setUint32(28, rate * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); s(36, 'data'); dv.setUint32(40, n * 2, true);
-    for (let i = 0; i < n; i++) dv.setInt16(44 + i * 2, Math.max(-1, Math.min(1, x[a + i] * g)) * 32767, true);
-    return new Blob([dv.buffer], { type: 'audio/wav' });
+    return clip(x, [{ a: Math.max(0, a - RATE * .15 | 0), b: Math.min(x.length, b + RATE * .3 | 0) }]);
+  }
+  // Cut one long recording into the lines that were read out, at the pauses between them. n: how many lines there should be.
+  // It may find more or fewer than n. The parent then listens and puts that right.
+  async function split(blob, n) {
+    const buf = await decode(blob); if (buf.duration > 600) throw new Error('verylong');
+    const x = await samples(buf), y = await samples(buf, true), HOP = RATE / 100, db = [];
+    for (let i = 0; i + HOP * 2 <= y.length; i += HOP) { let e = 0; for (let k = i; k < i + HOP * 2; k++) e += y[k] * y[k]; db.push(10 * Math.log10(e / HOP / 2 + 1e-9)); }
+    const parts = pieces(db, n); if (!parts.length) throw new Error('silent');
+    // Leave a little room around each piece, but never reach into the next one.
+    return { x, parts: parts.map((p, i) => ({ a: Math.max(i ? (parts[i - 1].b + p.a) / 2 : 0, p.a - 15) * HOP | 0, b: Math.min(i < parts.length - 1 ? (p.b + parts[i + 1].a) / 2 * HOP : x.length, (p.b + 30) * HOP) | 0 })) };
+  }
+  // db: loudness every hundredth of a second. The right level to call "voice" depends on the room and the phone, so
+  // many are tried, and the answer that stays the same over the widest range wins. Finding n pieces counts extra.
+  function pieces(db, n) {
+    const order = [...db].sort((a, b) => a - b), at = q => order[Math.min(order.length - 1, order.length * q | 0)], top = at(.97), low = Math.max(at(.1) + 5, top - 42); if (!order.length || top < -58) return [];
+    const tries = []; for (let t = low; t <= top - 7; t += 1.5) { const r = lines(db, t, n), last = tries[tries.length - 1]; if (last && last.count === r.length) last.all.push(r); else tries.push({ count: r.length, all: [r] }); }
+    const score = g => g.count ? g.all.length * (g.count === n ? 1.6 : 1 / (1 + Math.abs(g.count - n) / 2)) : 0, best = tries.sort((a, b) => score(b) - score(a))[0];
+    return best && best.count ? best.all[best.all.length / 3 | 0] : [];
+  }
+  function lines(db, level, n) {
+    let runs = [], s = -1;
+    for (let i = 0; i <= db.length; i++) { const on = i < db.length && db[i] > level; if (on && s < 0) s = i; if (!on && s >= 0) { const l = runs[runs.length - 1]; if (l && s - l.b < 12) l.b = i; else runs.push({ a: s, b: i }); s = -1; } }
+    // Drop clicks, taps and breaths: short or quiet, and on their own.
+    const loud = r => { let m = -99; for (let i = r.a; i < r.b; i++) m = Math.max(m, db[i]); return m; }, best = Math.max(...runs.map(loud)), near = (r, q) => q && Math.max(q.a - r.b, r.a - q.b) < 25;
+    runs = runs.filter((r, i) => (r.b - r.a >= 9 && loud(r) > best - 20) || near(r, runs[i - 1]) || near(r, runs[i + 1])); if (runs.length < 2) return runs;
+    // A pause inside a phrase is short. The pauses between lines are the longest ones, and much alike.
+    const gaps = runs.slice(1).map((r, i) => r.a - runs[i].b), long = [...gaps].sort((a, b) => b - a), k = Math.min(n - 1, long.length), usual = long[(k - 1) >> 1] || 0, kth = long[k - 1] || 0, after = long[k] || 0;
+    const cut = kth >= Math.max(45, usual * .35) && kth >= after * 1.3 && after < usual * .5 ? kth : Math.max(45, usual * .5), out = [runs[0]];
+    gaps.forEach((g, i) => { if (g >= cut) out.push({ ...runs[i + 1] }); else out[out.length - 1] = { a: out[out.length - 1].a, b: runs[i + 1].b }; });
+    return out;
   }
   async function start(maxMs, onAuto) {
     stop(); cancel(); const token = ++recToken;
@@ -56,7 +94,7 @@ const Sound = (() => {
     const done = new Promise(ok => { mr.onstop = () => { stream.getTracks().forEach(t => t.stop()); ok(new Blob(chunks, { type: mr.mimeType || type || 'audio/mp4' })); }; });
     mr.start(); rec = { mr, done, timer: setTimeout(onAuto, maxMs) };
   }
-  async function finishRec() { const r = rec; if (!r) return null; rec = null; clearTimeout(r.timer); if (r.mr.state !== 'inactive') r.mr.stop(); return tidy(await r.done); }
+  async function finishRec(whole) { const r = rec; if (!r) return null; rec = null; clearTimeout(r.timer); if (r.mr.state !== 'inactive') r.mr.stop(); const b = await r.done; return whole ? b : tidy(b); }
   function cancel() { recToken++; const r = rec; rec = null; if (r) { clearTimeout(r.timer); if (r.mr.state !== 'inactive') r.mr.stop(); } }
   // A short happy two-note chime for right answers, made here so it goes through the same player.
   let chimeUrl; function chime() {
@@ -69,5 +107,5 @@ const Sound = (() => {
     }
     return playUrl(chimeUrl);
   }
-  return { chime, fromFile: f => tidy(f, true), stop, playUrl, english, item: async i => playUrl(await Store.url('a:' + i.id)), start, finishRec, cancel, recording: () => !!rec };
+  return { chime, fromFile: f => tidy(f, true), split, clip, pieces, stop, playUrl, english, item: async i => playUrl(await Store.url('a:' + i.id)), start, finishRec, cancel, recording: () => !!rec };
 })();

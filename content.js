@@ -136,12 +136,12 @@ const SEED = [
     note: 'You said "Ndinokumbirawo mvura" is fine too. Very formal: "Ndapota ndipeiwo mvura".' },
   { id: 'l1-maita', lesson: 1, shona: 'Maita basa', english: 'Thank you', who: 'any', art: 'maita', clap: true,
     when: 'When someone gives you something or helps you.',
-    note: 'You said Maita, Maita basa and Mazvita are all used. Please confirm this pick. Unsure: would you teach "Waita" or "Waita basa" for thanking one friend?' },
+    note: '"Maita" and "Mazvita" are also used.' },
   // Lesson 2. vangu (not yangu) shows respect to a parent or grandparent.
   { id: 'l2-amai', lesson: 2, shona: 'Amai vangu', english: 'My mother', who: 'any', art: 'myamai', when: 'Talking about your mother, with respect.', note: 'You said "Mai" is more usual in the middle of a sentence.' },
   { id: 'l2-baba', lesson: 2, shona: 'Baba vangu', english: 'My father', who: 'any', art: 'mybaba', when: 'Talking about your father, with respect.', note: '' },
-  { id: 'l2-gogo', lesson: 2, shona: 'Gogo vangu', english: 'My grandmother', who: 'any', art: 'mygogo', when: 'Talking about your grandmother, with respect.', note: 'I did not find this pair in a course I trust, so please check it.' },
-  { id: 'l2-sekuru', lesson: 2, shona: 'Sekuru vangu', english: 'My grandfather', who: 'any', art: 'mysekuru', when: 'Talking about your grandfather, with respect.', note: 'I did not find this pair in a course I trust, so please check it.' },
+  { id: 'l2-gogo', lesson: 2, shona: 'Gogo vangu', english: 'My grandmother', who: 'any', art: 'mygogo', when: 'Talking about your grandmother, with respect.', note: 'Same pattern as "Ambuya vangu", also my grandmother, which is in the traditional song "Hurombo gara wega".' },
+  { id: 'l2-sekuru', lesson: 2, shona: 'Sekuru vangu', english: 'My grandfather', who: 'any', art: 'mysekuru', when: 'Talking about your grandfather, with respect.', note: '"Sekuru vangu" is in the traditional song "Hurombo gara wega".' },
   { id: 'l2-hanzvadzi', lesson: 2, shona: 'Hanzvadzi yangu', english: 'My brother or sister', who: 'any', art: 'mysibling', when: 'A boy says it about his sister. A girl says it about her brother.', note: 'Not for two brothers or two sisters: that is mukoma (older) or munin\'ina (younger).' },
   { id: 'b2-amai', lesson: 92, shona: 'Amai', english: 'Mother', who: 'any', art: 'amaiOne', when: 'First half of "Amai vangu".', note: '' },
   { id: 'b2-baba', lesson: 92, shona: 'Baba', english: 'Father', who: 'any', art: 'baba', when: 'First half of "Baba vangu".', note: '' },
@@ -153,7 +153,7 @@ const SEED = [
   // Yes, no and good morning
   { id: 'l11-hongu', lesson: 11, shona: 'Hongu', english: 'Yes', who: 'any', art: 'hongu', when: 'Saying yes politely.', note: 'The formal yes. "Ehe" is the everyday one.' },
   { id: 'l11-aiwa', lesson: 11, shona: 'Aiwa', english: 'No', who: 'any', art: 'aiwa', when: 'Saying no politely.', note: '"Kwete" is also right. Which one fits depends on the moment.' },
-  { id: 'l11-mangwanani', lesson: 11, shona: 'Mangwanani', english: 'Good morning', who: 'any', art: 'mangwanani', when: 'In the morning, to anyone.', note: 'One university course adds an extra i for elders ("Mangwananii"). Please say if you do that.' },
+  { id: 'l11-mangwanani', lesson: 11, shona: 'Mangwanani', english: 'Good morning', who: 'any', art: 'mangwanani', when: 'In the morning, to anyone.', note: 'The Zezuru course greets an elder with a longer ending, "Mangwanani-i". Say it that way if you do.' },
   { id: 'l11-masikati', lesson: 11, shona: 'Masikati', english: 'Good afternoon', who: 'any', art: 'masikati', when: 'In the middle of the day and the afternoon.', note: '' },
   { id: 'l11-manheru', lesson: 11, shona: 'Manheru', english: 'Good evening', who: 'any', art: 'manheru', when: 'In the evening.', note: '' },
   // Numbers, as used for counting aloud
@@ -270,3 +270,18 @@ const SEED = [
 const WAS = { 'l11-hongu': ['Ehe'], 'l3-1': ['Motsi'], 'l12-zitarangu': ['Zita rangu ndi...', 'Ndinonzi...'], 'l12-zitarako': ['Zita rako ndiani?'], 'l6-imbwa': ['Ndinoona imbwa', 'Ndaona imbwa'], 'l6-katsi': ['Ndinoona katsi', 'Ndaona katsi'], 'l6-mombe': ['Ndinoona mombe', 'Ndaona mombe'], 'l6-huku': ['Ndinoona huku', 'Ndaona huku'], 'l6-nzou': ['Ndinoona nzou', 'Ndaona nzou'], 'l6-shumba': ['Ndinoona shumba', 'Ndaona shumba'], 'l7-tsvuku': ['Mota tsvuku'], 'l7-nhema': ['Mota nhema'], 'l7-chena': ['Mota chena'], 'l9-ndinofara': ['Ndinofara'], 'l9-ndasuwa': ['Ndasuwa kumba'], 'b6-ndinoona': ['Ndinoona', 'Ndaona'], 'b7-motokari': ['Mota'], 'b74-unodachii': ['Unoda chii?'], 'b78-kuitachii': ['Uri kuita chii?'], 'b76-unoonachii': ['Unoona chii?', 'Waonei?'], 'b77-yakaitasei': ['Mota yakaita sei?'] };
 // Words that one version dropped and the next brought back. 1001 in the seeded list marks that it is done.
 const BACK = { mark: 1001, ids: ['l7-yegirini', 'l7-yebhuruu', 'b7-yegirini', 'b7-yebhuruu'] };
+// Words with something for the parent to decide, or to watch for while recording. They show a yellow warning
+// until ticked as Checked. Every other note is only background.
+const ASK = new Set(['l12-zitarangu', 'l5-musoro', 'l5-mhuno', 'l5-nzeve', 'l5-muromo', 'l5-gumbo', 'l8-kudhirowa', 'b72-ndiani']);
+// Notes that asked a question which is now settled. Devices still holding the old text take the new one from SEED.
+const OLD_NOTES = {
+  'l1-maita': 'You said Maita, Maita basa and Mazvita are all used. Please confirm this pick. Unsure: would you teach "Waita" or "Waita basa" for thanking one friend?',
+  'l2-gogo': 'I did not find this pair in a course I trust, so please check it.',
+  'l2-sekuru': 'I did not find this pair in a course I trust, so please check it.',
+  'l11-mangwanani': 'One university course adds an extra i for elders ("Mangwananii"). Please say if you do that.',
+};
+// Lines another grown-up can record, from several lessons, in the order to read them out.
+const VOICES = [
+  { who: 'Gogo', ids: ['l10-wakadiiwo', 'l10-famba', 'b79-unenzara', 'b79-unenyota', 'b74-unodachii'] },
+  { who: 'Sekuru', ids: ['l12-zitarako', 'b78-kuitachii', 'b76-unoonachii', 'b72-ndiani', 'b77-yakaitasei'] },
+];

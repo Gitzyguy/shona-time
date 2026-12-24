@@ -31,7 +31,7 @@ const begun = (c, l) => !!(c.lessons[l.n] || (c.resume && c.resume['l' + l.n]) |
 // A new lesson waits until every word in it is recorded and checked, so nobody gets half a lesson.
 const complete = l => { const all = State.items.filter(i => i.lesson === l.n); return all.length >= 2 && all.every(isReady); };
 const lessonsFor = c => LESSONS.filter(l => begun(c, l) ? readyItems(l.n).length >= 2 : complete(l));
-const known = (c, i) => !!c.prog[i.id] && c.prog[i.id].box >= 2; // right on two different days
+const known = (c, i) => knows(c.prog[i.id]); // right on two different days
 // What still has to happen before this lesson opens. Null means it is open.
 function waitingFor(c, l) {
   if (begun(c, l)) return null;
@@ -40,6 +40,8 @@ function waitingFor(c, l) {
   return c.lessons[last.n] && have >= need && did ? null : { last, need, have: Math.min(have, need), did };
 }
 const nextLesson = c => lessonsFor(c).find(l => !c.lessons[l.n]);
+// Remember the day a lesson opened. True if one has just opened.
+function justOpened(c) { const l = nextLesson(c); if (!l || begun(c, l) || waitingFor(c, l)) return false; c.open = { ...c.open, [l.n]: today() }; return true; }
 const progBar = key => { const r = key && savedPlan(key); return r && h('span.prog', { 'aria-hidden': 'true' }, h('i', { style: `width:${Math.max(6, 100 * r.i / r.steps.length)}%` })); };
 const icon = t => h('div.icon', null, t);
 const tile = (pic, label, fn, cls = '', key = '') => { const bar = progBar(key); return h('button.tile' + cls, { onclick: fn }, pic, bar, h('b', null, bar && cls === '.main' ? 'Keep going' : label)); };
@@ -51,6 +53,7 @@ function homeScreen() {
   const lessons = lessonsFor(c), week = weekDays(), n = week.filter(d => c.days[d]).length;
   const top = h('header.top', null, h('button.me', { onclick: whoScreen, 'aria-label': `${c.name}. Change player` }, h('span', null, c.avatar), c.name),
     h('div.week', { role: 'img', 'aria-label': `${n} practice days this week` }, Array.from({ length: Math.max(5, n) }, (_, i) => h(i < n ? 'span.on' : 'span', null, c.ball))), starPill(c.stars), lockBtn());
+  if (justOpened(c)) saveKid(); // once a lesson has opened it stays open
   if (!lessons.length && readySounds().length < 2) return show(top, h('div.empty', null, drawing('gogo'), h('h1', null, 'Not ready yet'), h('p', null, 'Ask your grown-up to record the words.')));
   const tiles = [], done = lessons.filter(l => c.lessons[l.n]), next = nextLesson(c), shut = next && waitingFor(c, next), todo = done.find(l => !c.challenges[l.n]), games = gameTiles(c);
   if (next && !shut) tiles.push(tile(drawing(next.art), `Lesson ${lessonNo(next)}`, () => runLesson(next), '.main', 'l' + next.n));
@@ -143,7 +146,7 @@ function runSession(fresh, key, onFinish) {
   };
   next();
 }
-// The talk game may have no Shona to hear first, only the English question.
+// The pairs game has no word to hear first, only the English instruction.
 async function intro(ctx, words, it) { await Sound.english(words); if (ctx.live() && it) return Sound.item(it); }
 
 const nextBtn = fn => h('button.go', { onclick: fn, 'aria-label': 'Next' }, '➜');
@@ -158,14 +161,14 @@ const learnStep = it => async (stage, done, ctx) => {
 };
 
 // Tapping cards: right answers glow, wrong ones just fade and the word plays again.
-function askCards(stage, ctx, done, { title, say, it, cards, onFirst, word, after = it, top }) {
-  let first = true, over = false, wrongs = 0; const hear = () => it ? Sound.item(it) : Sound.english(say);
+function askCards(stage, ctx, done, { title, say, it, cards, onFirst, word }) {
+  let first = true, over = false, wrongs = 0; const hear = () => Sound.item(it);
   const els = cards.map(cd => { const el = h('button.card', { 'aria-label': cd.label, onclick: async () => {
     if (over || el.disabled) return;
-    if (cd.right) { over = true; el.classList.add('right'); el.append(bigTick()); if (first) onFirst(true); ctx.star('', true); await Promise.all([ctx.cheer().then(() => ctx.live() && Sound.item(after)), wait(1500)]); done(); }
+    if (cd.right) { over = true; el.classList.add('right'); el.append(bigTick()); if (first) onFirst(true); ctx.star('', true); await Promise.all([ctx.cheer().then(() => ctx.live() && Sound.item(it)), wait(1500)]); done(); }
     else { el.disabled = true; el.classList.add('no'); if (first) { first = false; onFirst(false); } if (++wrongs >= 2 || cards.length === 2) els[cards.findIndex(x => x.right)].classList.add('hint'); await wait(250); if (!over && ctx.live()) hear(); }
   } }, cd.pic, cd.cap && h('span.cap', null, cd.cap)); return el; });
-  stage.append(h('h1', null, title), top || '', word && it ? sn(it) : '', h(`div.cards.n${cards.length}`, null, els)); ctx.hear(hear); intro(ctx, say, it);
+  stage.append(h('h1', null, title), word ? sn(it) : '', h(`div.cards.n${cards.length}`, null, els)); ctx.hear(hear); intro(ctx, say, it);
 }
 
 // 2a. Match the sound to the picture
@@ -291,14 +294,31 @@ const drawStep = it => (stage, done, ctx) => {
 };
 function runDraw() { const all = shuffle(drawsFor(kid())), rank = i => (kid().prog[i.id] || { box: 9 }).box; if (!all.length) return homeScreen(); runSession(all.sort((a, b) => rank(a) - rank(b)).slice(0, 8).sort(() => Math.random() - .5).slice(0, 3).map(i => ({ t: 'draw', id: i.id }))); }
 
-// ---- Little chats: a real moment, sometimes a question in Shona, and the child picks what to say ----
+// ---- Little chats: a real moment, sometimes a question in Shona, and the child picks what to say. ----
+// The answers are only heard. Their picture and English stay hidden until one is chosen, so the Shona does the work.
 const talkOk = t => [t.reply, ...t.others].every(readyId) && (!t.hear || !!readyId(t.hear));
 const talksOf = n => TALK.map((t, i) => ({ t: 'talk', id: t.reply, n: i })).filter(x => TALK[x.n].l === n && talkOk(TALK[x.n]));
 const chatsFor = c => LESSONS.filter(l => c.lessons[l.n] && talksOf(l.n).length);
+let chatHelp = 0;
 const talkStep = t => (stage, done, ctx) => {
-  const it = readyId(t.reply), hear = t.hear ? readyId(t.hear) : null, show = drawing(t.art); show.classList.add('moment');
-  askCards(stage, ctx, done, { title: hear ? 'What do you say back?' : 'What do you say?', say: t.say, it: hear, after: it, word: true, top: h('div.scene', null, show, h('p.cap', null, t.say)), cards: shuffle([it, ...t.others.map(readyId)]).map(o => ({ right: o === it, pic: picture(o), cap: o.english, label: o.english })),
-    onFirst: ok => { mark(kid(), it.id, ok); saveKid(); } });
+  const it = readyId(t.reply), ask = t.hear ? readyId(t.hear) : null, opts = shuffle([it, ...t.others.map(readyId)]), help = chatHelp++ < 2; let at = -1, turn = 0, first = true, wrongs = 0, over = false;
+  // Plays one answer with its card lit up. False if something else was tapped meanwhile.
+  const say = async k => { const n = ++turn; els.forEach((e, i) => e.classList.toggle('talk', i === k)); await Sound.item(opts[k]); if (n !== turn || !ctx.live()) return false; els[k].classList.remove('talk'); return true; };
+  const quiet = () => { els.forEach(e => e.classList.remove('talk')); return ++turn; };
+  const question = () => { quiet(); return ask ? Sound.item(ask) : Sound.english(t.say); };
+  const all = async () => { let n = quiet(); const go = async p => { await p; return n === turn && ctx.live(); };
+    if (!await go(Sound.english(t.say)) || (ask && !await go(Sound.item(ask))) || (help && !await go(Sound.english('Listen. Tap the one you would say, then tap the tick.')))) return;
+    for (const k of els.keys()) { if (els[k].disabled) continue; if (!await go(wait(300)) || !await say(k)) return; n = turn; } };
+  const pick = k => { if (over || els[k].disabled) return; at = k; els.forEach((e, i) => e.setAttribute('aria-pressed', String(i === k))); ok.disabled = false; ok.classList.add('hint'); say(k); };
+  const reveal = k => { els[k].replaceChildren(picture(opts[k]), sn(opts[k]), h('span.cap', null, opts[k].english)); els[k].setAttribute('aria-label', opts[k].english); };
+  const ok = h('button.go', { disabled: true, 'aria-label': 'Say this one', onclick: async () => {
+    if (over || at < 0) return; const k = at; quiet(); reveal(k); ok.classList.remove('hint'); ok.disabled = true;
+    if (opts[k] === it) { over = true; els[k].classList.add('right'); els[k].append(bigTick()); if (first) mark(kid(), it.id, true); ctx.star('', true); await Promise.all([ctx.cheer().then(() => ctx.live() && Sound.item(it)), wait(1800)]); return done(); }
+    at = -1; els[k].disabled = true; els[k].setAttribute('aria-pressed', 'false'); els[k].classList.add('no'); if (first) { first = false; mark(kid(), it.id, false); saveKid(); } if (++wrongs >= 2) els[opts.indexOf(it)].classList.add('hint');
+    const n = turn; await wait(700); if (n === turn && ctx.live()) question(); } }, '✓');
+  const els = opts.map((o, k) => h('button.card.ans', { 'aria-label': `Answer ${k + 1}`, 'aria-pressed': 'false', onclick: () => pick(k) }, h('div.art.emoji', { 'aria-hidden': 'true' }, '🔊'), sn(o), h('span.cap', null, String(k + 1))));
+  const pic = drawing(t.art), show = ask ? h('button.moment', { 'aria-label': 'Hear the question again', onclick: () => over || question() }, pic, h('span.badge', null, '🔊')) : h('div.moment', null, pic);
+  stage.append(h('h1', null, ask ? 'What do you say back?' : 'What do you say?'), h('div.scene', null, show, h('p.cap', null, t.say)), h('div.cards.n3', null, els), h('div.row', null, ok)); ctx.hear(() => over || all()); all();
 };
 let lastChat = 0;
 function runChat() {
@@ -393,15 +413,19 @@ function runLesson(l) {
   items.forEach(i => S('say', i.id)); S('chal', '', null, l.n);
   runSession(steps, 'l' + l.n, c => { c.lessons[l.n] = c.lessons[l.n] || today(); });
 }
-// Daily practice: words that are due first, then the ones missed most.
+// Daily practice: five words that need it most, and four that have waited longest. Without the second kind,
+// new lessons would push the words from the first ones out for weeks.
 function runPractice() {
   const c = kid(), pool = LESSONS.filter(l => c.lessons[l.n]).flatMap(l => readyItems(l.n)); if (pool.length < 2) return homeScreen();
   // Words that are holding up the next lesson come before other words that are due.
   const next = nextLesson(c), shut = next && waitingFor(c, next), first = i => shut && i.lesson === shut.last.n && !known(c, i);
-  const rank = i => { const p = c.prog[i.id] || blankProg(); return (!p.due || p.due <= today() ? (first(i) ? -50 : 0) : 100) + p.box * 5 - Math.min(4, p.recent.filter(x => !x).length); };
-  const pick = shuffle(pool).sort((a, b) => rank(a) - rank(b)).slice(0, 6), steps = [], S = (t, id, pool, n) => steps.push({ t, ...(id && { id }), ...(pool && { pool: ids(pool) }), ...(n != null && { n }) });
-  pick.forEach(i => i.who !== 'any' && Math.random() < .4 ? S('who', i.id) : S('find', i.id, pool));
-  S('mem', '', [...pick, ...pool.filter(i => !pick.includes(i))].slice(0, 4)); pick.slice(0, 3).forEach(i => S('say', i.id)); pick.slice(0, 3).forEach(i => S('find', i.id, pool));
+  const prog = i => c.prog[i.id] || blankProg(), due = i => !prog(i).due || prog(i).due <= today();
+  const rank = i => (due(i) ? (first(i) ? -50 : 0) : 100) + prog(i).box * 5 - Math.min(4, prog(i).recent.filter(x => !x).length);
+  const need = shuffle(pool).sort((a, b) => rank(a) - rank(b)), weak = need.slice(0, 5), old = need.slice(5).filter(due).sort((a, b) => prog(a).due < prog(b).due ? -1 : prog(a).due > prog(b).due ? 1 : 0).slice(0, 4);
+  const more = [...old, ...need.slice(5).filter(i => !old.includes(i))].slice(0, 4), words = weak.flatMap((w, k) => more[k] ? [w, more[k]] : [w]); // the two kinds take turns
+  const steps = [], S = (t, id, pool, n) => steps.push({ t, ...(id && { id }), ...(pool && { pool: ids(pool) }), ...(n != null && { n }) });
+  words.slice(0, 6).forEach(i => i.who !== 'any' && Math.random() < .4 ? S('who', i.id) : S('find', i.id, pool));
+  S('mem', '', words.slice(0, 4)); weak.slice(0, 3).forEach(i => S('say', i.id)); [...words.slice(6), ...words].slice(0, 3).forEach(i => S('find', i.id, pool));
   // Once a phrase has been built in the game, the least known one is built again in daily practice.
   const built = buildsFor(c).filter(b => b.parts.every(id => c.prog[id])).sort((a, b) => progOf(c, a.whole).box - progOf(c, b.whole).box)[0]; if (built) steps.push({ t: 'build', id: built.whole, n: 3 });
   const chat = shuffle(chatsFor(c).flatMap(l => talksOf(l.n)))[0]; if (chat) steps.push(chat);

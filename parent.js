@@ -22,45 +22,116 @@ function parentHome() {
 }
 const refresh = () => { const y = scrollY; parentHome(); scrollTo(0, y); };
 
-function wordsTab() {
-  const its = State.items, missing = its.filter(i => !i.hasAudio), ready = its.filter(isReady).length;
-  const out = [h('p.status', null, h('b', null, `${ready} of ${its.length} words are ready for the children. `), 'A word shows only when it has a picture, your recording, and a Checked tick.')];
-  if (!State.children.length) out.push(h('button.btn.primary', { onclick: () => { tab = 'kids'; parentHome(); } }, 'Next: add the children'));
-  out.push(h('div.row.left', null, missing.length ? h('button.btn' + (missing.length < 20 ? '.primary' : ''), { onclick: () => recordQueue(missing.map(i => i.id)) }, `🎤 Record ${missing.length} missing`) : null, h('button.btn', { onclick: () => editScreen(null) }, '＋ Add a word')));
-  // One folding section for each lesson, with its Build it pieces inside. The first unfinished one starts open.
-  const parts = [...LESSONS.map(l => ({ l, name: `Lesson ${lessonNo(l)}: ${l.title}`, pieces: PIECES.find(p => p.n === 90 + l.n), chat: CHATS.find(p => p.n === 70 + l.n) })), ...[SOUNDS, PRAISE].map(l => ({ l, name: l.title }))];
-  const inPart = p => its.filter(i => i.lesson === p.l.n || (p.pieces && i.lesson === p.pieces.n) || (p.chat && i.lesson === p.chat.n));
-  if (!openParts) { const f = parts.find(p => !inPart(p).every(isReady)); openParts = new Set(f ? [f.l.n] : []); }
-  for (const p of parts) { const all = inPart(p), ok = all.filter(isReady).length, miss = all.filter(i => !i.hasAudio), tick = all.filter(i => i.hasAudio && !i.checked);
-    out.push(h('details.part', { open: openParts.has(p.l.n), 'data-n': String(p.l.n), ontoggle: e => { e.currentTarget.open ? openParts.add(p.l.n) : openParts.delete(p.l.n); } }, h('summary', null, h('h2', null, p.name), h('span.count' + (ok === all.length ? '.ok' : ''), null, ok === all.length ? '✓ ready' : `${ok} of ${all.length} ready`)),
-      h('div.row.left', null, miss.length ? h('button.btn.primary', { onclick: () => recordQueue(miss.map(i => i.id)) }, `🎤 Record this lesson (${miss.length})`) : null, tick.length ? h('button.btn', { onclick: () => confirmSheet(`Tick ${tick.length} as Checked?`, 'Do this once you are happy with the Shona, the English and your recording for: ' + tick.map(i => i.shona).join(', ') + '.', 'Tick them', async () => { for (const i of tick) await Store.saveItem({ ...itemById(i.id), checked: true }); refresh(); }) }, `✓ Tick all recorded (${tick.length})`) : null),
-      h('div.list', null, all.filter(i => i.lesson === p.l.n).map(wordRow)),
-      p.pieces && h('div', null, h('h3', null, p.pieces.title), h('p', null, 'Record these the way you would say each word on its own. They are for the Build it game.', brokenBuilds(p.pieces.n).map(t => h('small.note', null, `⚠️ The pieces no longer match "${t}", so that one is hidden from the children.`)))),
-      p.pieces && h('div.list', null, all.filter(i => i.lesson === p.pieces.n).map(wordRow)),
-      p.chat && h('div', null, h('h3', null, p.chat.title), h('p', null, 'The children hear these questions and pick an answer. They do not have to say them. Another grown-up could record them, so it sounds like a real chat.')),
-      p.chat && h('div.list', null, all.filter(i => i.lesson === p.chat.n).map(wordRow)))); }
-  return h('section', null, out);
+// The main phrases open a lesson. The extras, Build it pieces and chat questions, only add games and practice.
+const mainOf = l => State.items.filter(i => i.lesson === l.n), extrasOf = l => State.items.filter(i => i.lesson === 90 + l.n || i.lesson === 70 + l.n);
+const unready = its => its.filter(i => !isReady(i));
+// What is left to do for these words: "3 to record, 2 to tick as Checked".
+const leftFor = its => [[i => !i.hasAudio, 'to record'], [i => i.hasAudio && !i.checked, 'to tick as Checked'], [i => !hasPicture(i), 'without a picture']].map(([f, t]) => [its.filter(f).length, t]).filter(x => x[0]).map(x => x.join(' ')).join(', ') || 'two or more are needed';
+// A yellow warning only where the parent has something to decide, or to watch for while recording.
+const asks = i => ASK.has(i.id) && !i.checked;
+const noteOf = i => i.note ? h('small' + (asks(i) ? '.note' : ''), null, (asks(i) ? '⚠️ ' : 'Note: ') + i.note) : null;
+// Two ways to record whatever is missing from a list. lead: the one main button at the top of the page.
+function recBtns(its, title, lead) {
+  const ids = its.filter(i => !i.hasAudio).map(i => i.id), n = ids.length, cls = 'button.btn' + (lead ? '.primary' : ''); if (!n) return [];
+  if (n === 1) return [h(cls, { onclick: () => recordQueue(ids) }, `🎤 Record ${lead || 'it'} (1)`)];
+  return [h(cls, { onclick: () => batchScreen(title, ids) }, `🎙️ Record ${lead || 'all'} in one go (${n})`), h('button.btn', { onclick: () => recordQueue(ids) }, '🎤 One at a time')];
+}
+function tickBtn(its) {
+  const tick = its.filter(i => i.hasAudio && !i.checked);
+  return tick.length ? h('button.btn', { onclick: () => confirmSheet(`Tick ${tick.length} as Checked?`, 'Do this once you are happy with the Shona, the English and your recording for: ' + tick.map(i => i.shona).join(', ') + '.', 'Tick them', async () => { for (const i of tick) await Store.saveItem({ ...itemById(i.id), checked: true }); refresh(); }) }, `✓ Tick all recorded (${tick.length})`) : null;
 }
 let openParts = null;
+const fold = (key, cls, head, ...kids) => h('details.' + cls, { open: openParts.has(key), 'data-n': String(key), ontoggle: e => { e.currentTarget.open ? openParts.add(key) : openParts.delete(key); } }, h('summary', null, head), ...kids);
+const count = (text, ok) => h('span.count' + (ok ? '.ok' : ''), null, text);
+function wordsTab() {
+  const done = LESSONS.filter(complete).length, next = LESSONS.find(l => !complete(l)), core = unready(LESSONS.flatMap(mainOf)).length, more = unready(LESSONS.flatMap(extrasOf)).length, name = l => `Lesson ${lessonNo(l)}`;
+  // The first unfinished lesson starts open.
+  if (!openParts) { const f = next || LESSONS.find(l => unready(extrasOf(l)).length); openParts = new Set(f ? [f.n] : []); }
+  const out = [h('div.status', null, h('p', null, h('b', null, `${done} of ${LESSONS.length} lessons ${done === 1 ? 'is' : 'are'} ready for the children.`)),
+    h('p', null, next ? `Next: ${name(next)}, ${next.title}. Its main phrases: ${leftFor(mainOf(next))}.` : 'Every lesson can be played.'),
+    core + more ? h('p', null, h('small', null, `Left in all: ${core} main phrases and ${more} extras. The extras can wait, they only add games and practice.`)) : null,
+    h('p', null, h('small', null, 'A phrase shows only when it has a picture, your recording and a Checked tick.')))];
+  if (!State.children.length) out.push(h('button.btn.primary', { onclick: () => { tab = 'kids'; parentHome(); } }, 'Next: add the children'));
+  out.push(h('div.row.left', null, next && recBtns(mainOf(next), `${name(next)}: ${next.title}`, name(next)), next && !mainOf(next).some(i => !i.hasAudio) && tickBtn(mainOf(next)), h('button.btn', { onclick: () => editScreen(null) }, '＋ Add a word')));
+  // One folding section for each lesson: its main phrases, then the extras folded inside.
+  for (const l of LESSONS) {
+    const main = mainOf(l), extra = extrasOf(l), left = unready(extra).length, ok = main.filter(isReady).length, pieces = PIECES.find(p => p.n === 90 + l.n), chat = CHATS.find(p => p.n === 70 + l.n), of = p => extra.filter(i => i.lesson === p.n), title = `${name(l)}: ${l.title}`;
+    out.push(fold(l.n, 'part', [h('h2', null, title), complete(l) ? count('✓ ready', true) : count(`${ok} of ${main.length} ready`)],
+      h('div.row.left', null, recBtns(main, title), tickBtn([...main, ...extra])), h('div.list', null, main.map(wordRow)),
+      extra.length ? fold('x' + l.n, 'extra', [h('h3', null, 'Extras'), left ? count(`${extra.length - left} of ${extra.length} ready`) : count('✓ ready', true)], h('p', null, 'The lesson opens without these. They add games and practice.'),
+        pieces && of(pieces).length ? [h('h3', null, pieces.title), h('p', null, 'Record these the way you would say each word on its own. They are for the Build it game.', brokenBuilds(pieces.n).map(t => h('small.note', null, `⚠️ The pieces no longer match "${t}", so that one is hidden from the children.`))), h('div.row.left', null, recBtns(of(pieces), `${title}, the pieces`)), h('div.list', null, of(pieces).map(wordRow))] : null,
+        chat && of(chat).length ? [h('h3', null, chat.title), h('p', null, 'The children hear these questions and pick an answer. They do not have to say them. Another grown-up could record them, so it sounds like a real chat.'), h('div.row.left', null, recBtns(of(chat), `${title}, the chat`)), h('div.list', null, of(chat).map(wordRow))] : null) : null));
+  }
+  const said = VOICES.flatMap(v => v.ids).map(itemById).filter(Boolean);
+  if (said.length) out.push(fold('voices', 'part', [h('h2', null, 'Lines for Gogo and Sekuru'), count(`${said.filter(i => i.hasAudio).length} of ${said.length} recorded`)], h('p', null, 'Ask each of them for one voice note: their lines in this order, with a pause after each one. Save it on this device, then load it here.'),
+    VOICES.map(v => { const its = v.ids.map(itemById).filter(Boolean); return its.length ? h('div.voicelist', null, h('h3', null, v.who), h('ol.lines', null, its.map(lineRow)), h('div.row.left', null, h('button.btn', { onclick: () => batchScreen(`${v.who}'s lines`, its.map(i => i.id)) }, `🎙️ Load or record ${v.who}'s lines`))) : null; })));
+  for (const l of [SOUNDS, PRAISE]) { const all = mainOf(l), ok = all.filter(isReady).length; out.push(fold(l.n, 'part', [h('h2', null, l.title), ok === all.length ? count('✓ ready', true) : count(`${ok} of ${all.length} ready`)], h('div.row.left', null, recBtns(all, l.title), tickBtn(all)), h('div.list', null, all.map(wordRow)))); }
+  return h('section', null, out);
+}
 function wordRow(it) {
-  return h('article.word', null, h('div.thumb', null, picture(it)), h('div.txt', null, h('b', { lang: 'sn' }, it.shona), h('span', null, it.english), h('small', null, it.when), it.note && h('small.note', null, '⚠️ ' + it.note)),
+  return h('article.word', null, h('div.thumb', null, picture(it)), h('div.txt', null, h('b', { lang: 'sn' }, it.shona), h('span', null, it.english), h('small', null, it.when), noteOf(it)),
     h('div.acts', null, it.hasAudio && h('button.btn', { onclick: () => Sound.item(it), 'aria-label': `Play ${it.shona}` }, '▶'), h('button.btn' + (it.hasAudio ? '' : '.primary'), { onclick: () => recordSheet(it.id, refresh) }, it.hasAudio ? '🎤 Redo' : '🎤 Record'), h('button.btn', { onclick: () => editScreen(it.id) }, 'Edit'),
       h('label.check', null, h('input', { type: 'checkbox', checked: it.checked, onchange: e => { const v = e.target.checked; guard(() => Store.saveItem({ ...it, checked: v })).then(refresh); } }), 'Checked')));
 }
+const lineRow = (it, k) => h('li.line', null, h('span.lineno', null, String(k + 1)), h('div.txt', null, h('b', { lang: 'sn' }, it.shona), h('span', null, it.english), noteOf(it), it.hasAudio && h('small', null, 'Recorded already. A new recording replaces it.')));
+
+// ---- A whole list in one go: read the lines with a pause after each, or load one long voice note.
+// The app cuts it at the pauses. Nothing is saved until the parent has checked it. ----
+function batchScreen(title, ids) {
+  const its = ids.map(itemById).filter(Boolean); let state = 'idle', from = 0, clock = 0, lock = null;
+  const live = () => me === screenNo, awake = async on => { try { if (on) lock = await navigator.wakeLock.request('screen'); else if (lock) { const l = lock; lock = null; await l.release(); } } catch {} }; // an old tablet may sleep in the middle otherwise
+  const mic = h('button.mic', { 'aria-label': 'Record', onclick: () => state === 'rec' ? finish() : state === 'idle' ? begin() : 0 }, '🎤'), msg = h('p', { role: 'status' }, 'Tap to start. Tap again after the last line.');
+  const file = h('input', { type: 'file', accept: 'audio/*,.m4a,.mp3,.wav,.aac,.ogg,.opus', hidden: true, onchange: () => { const f = file.files[0]; file.value = ''; if (f && state === 'idle') cut(async () => f); } }), load = h('button.btn', { onclick: () => state === 'idle' && file.click() }, '📁 Load a voice note');
+  const set = s => { state = s; mic.classList.toggle('rec', s === 'rec'); mic.textContent = s === 'rec' ? '⏹' : s === 'wait' ? '…' : '🎤'; mic.setAttribute('aria-label', s === 'rec' ? 'Stop' : 'Record'); load.disabled = s !== 'idle'; };
+  const tick = () => { if (!live()) return clearInterval(clock); const t = (Date.now() - from) / 1000 | 0; msg.textContent = `Recording ${t / 60 | 0}:${String(t % 60).padStart(2, '0')}. Pause after each line.`; };
+  async function begin() { set('wait'); try { await Sound.start(300000, finish); if (!live()) return; set('rec'); awake(true); from = Date.now(); tick(); clock = setInterval(tick, 500); } catch (e) { if (live()) { set('idle'); msg.textContent = micMessage(e); } } }
+  function finish() { if (state !== 'rec') return; clearInterval(clock); awake(false); cut(() => Sound.finishRec(true)); }
+  async function cut(get) { set('wait'); msg.textContent = 'Finding the lines…'; try { const b = await get(); if (!b) return; const got = await Sound.split(b, its.length); if (live()) checkScreen(title, its, got); } catch (e) { if (live()) { set('idle'); msg.textContent = e.message === 'silent' ? 'I could not pick out any lines. Try again, a little closer or somewhere quieter.' : micMessage(e); } } }
+  const leave = () => { awake(false); parentHome(); };
+  const me = show(h('div.parent', null, h('header.ptop', null, h('h1', null, 'Record in one go'), h('button.btn', { onclick: () => state === 'rec' ? confirmSheet('Throw this recording away?', 'It has not been saved.', 'Throw it away', leave) : leave() }, 'Back')),
+    h('section', null, h('h2', null, title), h('p', null, 'Read the lines below in order, and ', h('b', null, 'pause for two seconds after each one'), '. If you slip, pause and say that line again. The app cuts the recording into lines, then you check them.'),
+      h('ol.lines', null, its.map(lineRow)), h('div.bar', null, mic, h('div.grow', null, msg, load), file))));
+}
+// Each line beside the sound the app matched to it. One wrong cut would teach the wrong word, so ticking waits until every line has been heard.
+function checkScreen(title, its, take) {
+  // flow: the sounds in the order they were said. own: lines recorded again on their own.
+  let flow = take.parts.map(p => ({ parts: [p] })), own = {}, past = [], fix = -1, turn = 0, busy = false, rows = []; const heard = {}, urls = [], n = its.length, found = flow.length;
+  const at = k => own[k] || flow[k] || null, ok = k => !!at(k) && heard[k] === at(k), blob = c => c.blob || (c.blob = Sound.clip(take.x, c.parts)), url = c => { if (!c.url) urls.push(c.url = URL.createObjectURL(blob(c))); return c.url; };
+  const list = h('ol.lines'), msg = h('p', { role: 'status' }), undo = h('button.btn', { onclick: () => { ({ flow, own } = past.pop()); fix = -1; hush(); draw(); } }, '↩ Undo'), all = h('button.btn.primary', { onclick: () => playAll() }, '▶ Play all'), tick = h('button.btn.primary', { onclick: () => save(true) }, '✓ Save and tick'), later = h('button.btn', { onclick: () => save(false) }, 'Save, tick later');
+  const hush = () => { turn++; Sound.stop(); rows.forEach(r => r.classList.remove('now')); };
+  const foot = () => { const have = its.filter((_, k) => at(k)).length, todo = its.filter((_, k) => at(k) && !ok(k)).length, extra = flow.slice(n).filter(Boolean).length;
+    msg.textContent = [todo ? `${todo} still to hear.` : have ? 'All heard.' : '', have < n ? `${n - have} without a sound.` : '', extra && !todo ? `${extra} extra at the end, not used.` : ''].filter(Boolean).join(' '); tick.disabled = !have || !!todo; later.disabled = !have; undo.hidden = !past.length; all.textContent = todo && todo < have ? '▶ Play the rest' : '▶ Play all'; all.classList.toggle('primary', !!todo); };
+  const play = async k => { hush(); const t = turn, c = at(k); if (!c) return false; rows[k].classList.add('now'); rows[k].scrollIntoView({ block: 'center' }); const done = await Sound.playUrl(url(c)); if (t !== turn || !live()) return false; rows[k].classList.remove('now'); if (done) { heard[k] = c; rows[k].classList.add('heard'); rows[k].querySelector('.lineno').textContent = '✓'; foot(); } return done; };
+  const playAll = async () => { for (let k = Math.max(0, its.findIndex((_, i) => at(i) && !ok(i))); k < n; k++) { if (!at(k)) continue; if (!await play(k)) return; const t = turn; await wait(400); if (t !== turn || !live()) return; } };
+  const change = (k, fn) => { past.push({ flow, own }); flow = [...flow]; own = { ...own }; fn(); fix = -1; hush(); draw(); play(k); };
+  const again = k => { hush(); recordSheet(its[k].id, () => {}, '', b => change(k, () => { own[k] = { blob: b }; })); };
+  const draw = () => { rows = its.map((it, k) => h('li.line' + (ok(k) ? '.heard' : ''), null, h('span.lineno', null, ok(k) ? '✓' : String(k + 1)), h('div.txt', null, h('b', { lang: 'sn' }, it.shona), h('span', null, it.english), asks(it) && noteOf(it)),
+      at(k) ? h('button.btn', { onclick: () => play(k), 'aria-label': `Play ${it.shona}` }, '▶') : h('button.btn.primary', { onclick: () => again(k) }, '🎤 Say it'), h('button.btn', { 'aria-expanded': String(fix === k), onclick: () => { fix = fix === k ? -1 : k; hush(); draw(); if (fix === k) rows[k].scrollIntoView({ block: 'nearest' }); } }, 'Wrong?'),
+      fix === k && h('div.fix', null, !own[k] && flow[k] && h('button.btn', { onclick: () => change(k, () => flow.splice(k, 1)) }, 'Extra sound, take it out'), !own[k] && flow[k] && h('button.btn', { onclick: () => change(k, () => flow.splice(k, 0, null)) }, 'This line was missed out'),
+        !own[k] && flow[k] && flow[k + 1] && h('button.btn', { onclick: () => change(k, () => flow.splice(k, 2, { parts: [...flow[k].parts, ...flow[k + 1].parts] })) }, 'Cut short, add the next sound'), h('button.btn', { onclick: () => again(k) }, '🎤 Say this line again'))));
+    list.replaceChildren(...rows); foot(); };
+  const done = () => { urls.forEach(u => URL.revokeObjectURL(u)); };
+  const save = yes => busy || guard(async () => { busy = true; hush(); let c = 0; try { for (let k = 0; k < n; k++) { const it = itemById(its[k].id); if (!at(k) || !it) continue; await Store.saveItem({ ...await Store.setMedia(it, 'a', blob(at(k))), checked: yes }); c++; } } finally { busy = false; } done(); openParts = null; parentHome(); toast(`${c} saved${yes ? ' and ticked' : '. Tick them once you have checked them'}.`); });
+  const live = () => me === screenNo, me = show(h('div.parent', null, h('header.ptop', null, h('h1', null, 'Check each line'), h('button.btn', { onclick: () => confirmSheet('Leave without saving?', 'This recording will be thrown away.', 'Leave', () => { done(); batchScreen(title, its.map(i => i.id)); }) }, 'Back')),
+    h('section', null, h('h2', null, title), h('p.status', null, h('b', null, `I heard ${found} ${found === 1 ? 'sound' : 'sounds'} for ${n} lines. `), found === n ? 'Play them all and check that each one says the right line.' : found > n ? 'Something was said twice, or there was a noise. Play them all, and at the first wrong one tap Wrong?' : 'A line may be missing, or two ran together. Play them all, and at the first wrong one tap Wrong?'),
+      list, h('div.bar', null, msg, undo, all, h('div.row.left', null, tick, later)))));
+  draw();
+}
 const itemById = id => State.items.find(i => i.id === id);
 function recordQueue(ids) { const step = n => n < ids.length ? recordSheet(ids[n], () => step(n + 1), `${n + 1} of ${ids.length}`) : (toast('All recorded.'), refresh()); step(0); }
-function recordSheet(id, after, count) {
+// keep: takes the recording instead of saving it.
+function recordSheet(id, after, count, keep) {
   const it = itemById(id); let blob = null, url = null, state = 'idle', moving = false;
   const alive = () => document.contains(big);
   const big = h('button.mic', { 'aria-label': 'Record', onclick: () => state === 'rec' ? finish() : state === 'idle' ? begin() : 0 }, '🎤'), msg = h('p', { role: 'status' }, 'Tap to record. Tap again to stop.');
   const play = h('button.btn', { disabled: true, onclick: () => state === 'idle' && Sound.playUrl(url) }, '▶ Play'), use = h('button.btn.primary', { disabled: true, onclick: async () => {
-    if (state !== 'idle') return; use.disabled = true; const r = await guard(() => Store.setMedia(itemById(id), 'a', blob)); if (r) { moving = true; closeSheet(); after(); } else use.disabled = false; } }, 'Use this');
+    if (state !== 'idle') return; use.disabled = true; if (keep) { moving = true; closeSheet(); return keep(blob); } const r = await guard(() => Store.setMedia(itemById(id), 'a', blob)); if (r) { moving = true; closeSheet(); after(); } else use.disabled = false; } }, 'Use this');
   const set = s => { state = s; big.classList.toggle('rec', s === 'rec'); big.textContent = s === 'rec' ? '⏹' : s === 'wait' ? '…' : '🎤'; big.setAttribute('aria-label', s === 'rec' ? 'Stop' : 'Record'); play.disabled = use.disabled = !blob || s !== 'idle'; };
   const file = h('input', { type: 'file', accept: 'audio/*,.m4a,.mp3,.wav,.aac,.ogg,.opus', hidden: true, onchange: async () => { const x = file.files[0]; if (!x || state !== 'idle') return; set('wait'); msg.textContent = 'Opening…'; try { const b = await Sound.fromFile(x); if (alive()) take(b); } catch (e) { if (alive()) { set('idle'); msg.textContent = e.message === 'silent' ? 'That file sounds empty.' : micMessage(e); } } file.value = ''; } });
   function take(b) { blob = b; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b); set('idle'); msg.textContent = 'Happy with it? If not, just record again.'; Sound.playUrl(url); }
   async function begin() { set('wait'); try { await Sound.start(15000, finish); if (!alive()) return; set('rec'); msg.textContent = 'Recording…'; } catch (e) { if (alive()) { set('idle'); msg.textContent = micMessage(e); } } }
   async function finish() { if (state !== 'rec') return; set('wait'); try { const b = await Sound.finishRec(); if (!b || !alive()) return; take(b); } catch (e) { if (alive()) { set('idle'); msg.textContent = micMessage(e); } } }
-  sheet((count ? count + ': ' : '') + 'Record your voice', [h('p.shona', { lang: 'sn' }, it.shona), h('p', null, it.english), big, msg, h('div.row', null, play, use), file, h('div.row', null, h('button.btn', { onclick: () => state === 'idle' && file.click() }, '📁 Upload audio'), count && h('button.btn', { onclick: () => { moving = true; closeSheet(); after(); } }, 'Skip'), h('button.btn', { onclick: () => { closeSheet(); } }, 'Close'))],
+  sheet((count ? count + ': ' : '') + 'Record your voice', [h('p.shona', { lang: 'sn' }, it.shona), h('p', null, it.english), it.when && h('small', null, it.when), noteOf(it), big, msg, h('div.row', null, play, use), file, h('div.row', null, h('button.btn', { onclick: () => state === 'idle' && file.click() }, '📁 Upload audio'), count && h('button.btn', { onclick: () => { moving = true; closeSheet(); after(); } }, 'Skip'), h('button.btn', { onclick: () => { closeSheet(); } }, 'Close'))],
     () => { Sound.stop(); Sound.cancel(); if (url) URL.revokeObjectURL(url); if (count && !moving) setTimeout(refresh); });
 }
 function editScreen(id) {
@@ -95,7 +166,7 @@ function kidsTab() {
 }
 // What the child needs before the next lesson, and a way for a grown-up to open it now.
 function nextLine(c) {
-  const l = nextLesson(c), wait = LESSONS.find(x => !c.lessons[x.n]); if (!l) return h('p', null, h('b', null, 'Next lesson: '), wait ? `Lesson ${lessonNo(wait)}, ${wait.title}, is waiting for you to record and check its words.` : 'all lessons finished.');
+  const l = nextLesson(c), wait = LESSONS.find(x => !c.lessons[x.n]); if (!l) return h('p', null, h('b', null, 'Next lesson: '), wait ? `Lesson ${lessonNo(wait)}, ${wait.title}, is waiting for you. Its main phrases: ${leftFor(mainOf(wait))}.` : 'all lessons finished.');
   const w = waitingFor(c, l), name = `Lesson ${lessonNo(l)}, ${l.title}`; if (!w) return h('p', null, h('b', null, 'Next lesson: '), `${name}. It is open now.`);
   return h('div', null, h('p', null, h('b', null, 'Next lesson: '), `${name}. Opens when ${w.need} words from Lesson ${lessonNo(w.last)} are known (${w.have} so far, each needs a right answer on two different days) and the family challenge is ticked (${w.did ? 'done' : 'not yet'}).`),
     h('button.btn', { onclick: () => guard(async () => { await Store.saveChild({ ...c, open: { ...c.open, [l.n]: today() } }); refresh(); }) }, `Open Lesson ${lessonNo(l)} now`));

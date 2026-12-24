@@ -49,6 +49,13 @@ const Store = (() => {
         await tx(['items'], o => stale.forEach(i => o('items').put(now(i))));
         State.items = State.items.map(i => stale.includes(i) ? now(i) : i);
       }
+      // Notes whose question has since been settled. One the parent has changed is left alone.
+      const settled = State.items.filter(i => OLD_NOTES[i.id] && i.note === OLD_NOTES[i.id]);
+      if (settled.length) {
+        const now = i => ({ ...i, note: SEED.find(x => x.id === i.id).note });
+        await tx(['items'], o => settled.forEach(i => o('items').put(now(i))));
+        State.items = State.items.map(i => settled.includes(i) ? now(i) : i);
+      }
     },
     async cfg(k, v) { await tx(['cfg'], o => o('cfg').put({ k, v })); State.cfg[k] = v; },
     async saveItem(it) {
@@ -105,7 +112,7 @@ const Store = (() => {
       const dates = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => /^[\w-]{1,20}$/.test(k)));
       const children = d.kind === 'full' ? (d.children || []).filter(c => c && okId(c.id)).map(c => ({ id: c.id, name: str(c.name, 30), avatar: str(c.avatar, 16), ball: str(c.ball, 16), days: dates(c.days), lessons: dates(c.lessons), challenges: dates(c.challenges), ...(Number.isFinite(c.stars) ? { stars: Math.max(0, c.stars | 0) } : {}), ...(c.resume ? { resume: cleanResume(c.resume) } : {}), ...(c.words ? { words: true } : {}), ...(c.open ? { open: dates(c.open) } : {}), ...(c.ticks ? { ticks: Object.fromEntries(Object.entries(c.ticks).filter(([k, v]) => /^\d{1,3}$/.test(k) && Array.isArray(v)).map(([k, v]) => [k, v.filter(Number.isInteger).slice(0, 9)])) } : {}),
         ...(c.stick ? { stick: Object.fromEntries(Object.entries(c.stick).filter(([k, v]) => /^\d{1,3}-\d$/.test(k) && Array.isArray(v) && v.length === 2 && v.every(Number.isFinite)).map(([k, v]) => [k, v.map(x => Math.max(0, Math.min(1, x)))])) } : {}),
-        prog: Object.fromEntries(Object.entries(c.prog || {}).filter(([k, p]) => okId(k) && p).map(([k, p]) => [k, { box: Math.max(0, Math.min(5, num(p.box) | 0)), due: /^\d{4}-\d\d-\d\d$/.test(p.due) ? p.due : '', ok: num(p.ok), miss: num(p.miss), said: num(p.said), recent: (Array.isArray(p.recent) ? p.recent : []).slice(-6).map(x => x ? 1 : 0) }])) })) : null;
+        prog: Object.fromEntries(Object.entries(c.prog || {}).filter(([k, p]) => okId(k) && p).map(([k, p]) => [k, { box: Math.max(0, Math.min(5, num(p.box) | 0)), due: /^\d{4}-\d\d-\d\d$/.test(p.due) ? p.due : '', ok: num(p.ok), miss: num(p.miss), said: num(p.said), ...(p.knew ? { knew: 1 } : {}), recent: (Array.isArray(p.recent) ? p.recent : []).slice(-6).map(x => x ? 1 : 0) }])) })) : null;
       return { full: d.kind === 'full', made: str(d.made, 10), items, media, children, seeded: (Array.isArray(d.seeded) ? d.seeded : [1]).filter(Number.isInteger) };
     },
     async restore(d) {
@@ -135,10 +142,14 @@ const readyItems = lesson => State.items.filter(i => isReady(i) && (lesson === u
 const GAP_DAYS = [0, 1, 2, 4, 8, 16];
 const blankProg = () => ({ box: 0, due: '', ok: 0, miss: 0, said: 0, recent: [] });
 const progOf = (c, id) => c.prog[id] || (c.prog[id] = blankProg());
+// Known means right on two different days. Once earned it stays, so one slip never takes a star away.
+const knows = p => !!p && (!!p.knew || p.box >= 2);
 function mark(child, id, right) {
-  const p = progOf(child, id); p.recent = [...p.recent, right ? 1 : 0].slice(-6);
+  const p = progOf(child, id), keep = () => { if (knows(p)) p.knew = 1; }; keep(); p.recent = [...p.recent, right ? 1 : 0].slice(-6);
   if (right) { p.ok++; if (!p.due || p.due <= today()) { p.box = Math.min(5, p.box + 1); p.due = plusDays(GAP_DAYS[p.box]); } }
-  else { p.miss++; p.box = 0; p.due = today(); }
+  // A miss moves the word back one step, not to the start, and brings it back tomorrow (today if it is brand new).
+  else { p.miss++; p.box = Math.max(0, p.box - 1); p.due = p.box ? plusDays(1) : today(); }
+  keep();
 }
 // Children who played before stars existed start with one for each thing they already did.
 const starsOf = c => Number.isFinite(c.stars) ? c.stars : Object.values(c.prog).reduce((n, p) => n + p.ok + p.said, 0);
