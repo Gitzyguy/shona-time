@@ -81,7 +81,7 @@ function batchScreen(title, ids) {
   const its = ids.map(itemById).filter(Boolean); let state = 'idle', from = 0, clock = 0, lock = null;
   const live = () => me === screenNo, awake = async on => { try { if (on) lock = await navigator.wakeLock.request('screen'); else if (lock) { const l = lock; lock = null; await l.release(); } } catch {} }; // an old tablet may sleep in the middle otherwise
   const mic = h('button.mic', { 'aria-label': 'Record', onclick: () => state === 'rec' ? finish() : state === 'idle' ? begin() : 0 }, '🎤'), msg = h('p', { role: 'status' }, 'Tap to start. Tap again after the last line.');
-  const file = h('input', { type: 'file', accept: 'audio/*,.m4a,.mp3,.wav,.aac,.ogg,.opus', hidden: true, onchange: () => { const f = file.files[0]; file.value = ''; if (f && state === 'idle') cut(async () => f); } }), load = h('button.btn', { onclick: () => state === 'idle' && file.click() }, '📁 Load a voice note');
+  const file = chooser(AUDIO, f => { if (live() && state === 'idle') cut(async () => f); }), load = h('button.btn', { onclick: () => state === 'idle' && file.open() }, '📁 Load a voice note');
   const set = s => { state = s; mic.classList.toggle('rec', s === 'rec'); mic.textContent = s === 'rec' ? '⏹' : s === 'wait' ? '…' : '🎤'; mic.setAttribute('aria-label', s === 'rec' ? 'Stop' : 'Record'); load.disabled = s !== 'idle'; };
   const tick = () => { if (!live()) return clearInterval(clock); const t = (Date.now() - from) / 1000 | 0; msg.textContent = `Recording ${t / 60 | 0}:${String(t % 60).padStart(2, '0')}. Pause after each line.`; };
   async function begin() { set('wait'); try { await Sound.start(300000, finish); if (!live()) return; set('rec'); awake(true); from = Date.now(); tick(); clock = setInterval(tick, 500); } catch (e) { if (live()) { set('idle'); msg.textContent = micMessage(e); } } }
@@ -90,7 +90,7 @@ function batchScreen(title, ids) {
   const leave = () => { awake(false); parentHome(); };
   const me = show(h('div.parent', null, h('header.ptop', null, h('h1', null, 'Record in one go'), h('button.btn', { onclick: () => state === 'rec' ? confirmSheet('Throw this recording away?', 'It has not been saved.', 'Throw it away', leave) : leave() }, 'Back')),
     h('section', null, h('h2', null, title), h('p', null, 'Read the lines below in order, and ', h('b', null, 'pause for two seconds after each one'), '. If you slip, pause and say that line again. The app cuts the recording into lines, then you check them.'),
-      h('ol.lines', null, its.map(lineRow)), h('div.bar', null, mic, h('div.grow', null, msg, load), file))));
+      h('ol.lines', null, its.map(lineRow)), h('div.bar', null, mic, h('div.grow', null, msg, load), file.input))));
 }
 // Each line beside the sound the app matched to it. One wrong cut would teach the wrong word, so ticking waits until every line has been heard.
 function checkScreen(title, its, take) {
@@ -127,11 +127,11 @@ function recordSheet(id, after, count, keep) {
   const play = h('button.btn', { disabled: true, onclick: () => state === 'idle' && Sound.playUrl(url) }, '▶ Play'), use = h('button.btn.primary', { disabled: true, onclick: async () => {
     if (state !== 'idle') return; use.disabled = true; if (keep) { moving = true; closeSheet(); return keep(blob); } const r = await guard(() => Store.setMedia(itemById(id), 'a', blob)); if (r) { moving = true; closeSheet(); after(); } else use.disabled = false; } }, 'Use this');
   const set = s => { state = s; big.classList.toggle('rec', s === 'rec'); big.textContent = s === 'rec' ? '⏹' : s === 'wait' ? '…' : '🎤'; big.setAttribute('aria-label', s === 'rec' ? 'Stop' : 'Record'); play.disabled = use.disabled = !blob || s !== 'idle'; };
-  const file = h('input', { type: 'file', accept: 'audio/*,.m4a,.mp3,.wav,.aac,.ogg,.opus', hidden: true, onchange: async () => { const x = file.files[0]; if (!x || state !== 'idle') return; set('wait'); msg.textContent = 'Opening…'; try { const b = await Sound.fromFile(x); if (alive()) take(b); } catch (e) { if (alive()) { set('idle'); msg.textContent = e.message === 'silent' ? 'That file sounds empty.' : micMessage(e); } } file.value = ''; } });
+  const file = chooser(AUDIO, async x => { if (!alive() || state !== 'idle') return; set('wait'); msg.textContent = 'Opening…'; try { const b = await Sound.fromFile(x); if (alive()) take(b); } catch (e) { if (alive()) { set('idle'); msg.textContent = e.message === 'silent' ? 'That file sounds empty.' : micMessage(e); } } });
   function take(b) { blob = b; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b); set('idle'); msg.textContent = 'Happy with it? If not, just record again.'; Sound.playUrl(url); }
   async function begin() { set('wait'); try { await Sound.start(15000, finish); if (!alive()) return; set('rec'); msg.textContent = 'Recording…'; } catch (e) { if (alive()) { set('idle'); msg.textContent = micMessage(e); } } }
   async function finish() { if (state !== 'rec') return; set('wait'); try { const b = await Sound.finishRec(); if (!b || !alive()) return; take(b); } catch (e) { if (alive()) { set('idle'); msg.textContent = micMessage(e); } } }
-  sheet((count ? count + ': ' : '') + 'Record your voice', [h('p.shona', { lang: 'sn' }, it.shona), h('p', null, it.english), it.when && h('small', null, it.when), noteOf(it), big, msg, h('div.row', null, play, use), file, h('div.row', null, h('button.btn', { onclick: () => state === 'idle' && file.click() }, '📁 Upload audio'), count && h('button.btn', { onclick: () => { moving = true; closeSheet(); after(); } }, 'Skip'), h('button.btn', { onclick: () => { closeSheet(); } }, 'Close'))],
+  sheet((count ? count + ': ' : '') + 'Record your voice', [h('p.shona', { lang: 'sn' }, it.shona), h('p', null, it.english), it.when && h('small', null, it.when), noteOf(it), big, msg, h('div.row', null, play, use), file.input, h('div.row', null, h('button.btn', { onclick: () => state === 'idle' && file.open() }, '📁 Upload audio'), count && h('button.btn', { onclick: () => { moving = true; closeSheet(); after(); } }, 'Skip'), h('button.btn', { onclick: () => { closeSheet(); } }, 'Close'))],
     () => { Sound.stop(); Sound.cancel(); if (url) URL.revokeObjectURL(url); if (count && !moving) setTimeout(refresh); });
 }
 function editScreen(id) {
@@ -179,16 +179,39 @@ function childSheet(c) {
       h('button.btn.primary', { onclick: () => { const n = name.value.trim(); if (!n) return toast('Please type a name or initials.'); guard(async () => { await Store.saveChild(c ? { ...c, name: n, avatar: av, ball } : { id: 'c-' + Date.now().toString(36), name: n, avatar: av, ball, prog: {}, days: {}, lessons: {}, challenges: {} }); refresh(); }); } }, 'Save'))]);
 }
 
+// ---- A folder picked once (Chrome only, iPads do not offer it). The browser keeps it in cfg, so it never goes into a backup file. ----
+const AUDIO = 'audio/*,.m4a,.mp3,.wav,.aac,.ogg,.opus', canFolder = () => typeof window.showDirectoryPicker === 'function';
+const folder = () => { const f = canFolder() && State.cfg.folder; return f && f.kind === 'directory' && typeof f.queryPermission === 'function' ? f : null; };
+async function pickFolder() {
+  let f; try { f = await window.showDirectoryPicker({ id: 'shona-time', mode: 'readwrite' }); } catch (e) { if (e.name !== 'AbortError') toast('That folder cannot be used. Try another one, like Documents.'); return; }
+  await guard(async () => { await Store.cfg('folder', f); refresh(); toast(`Recordings and backups now save to ${f.name}.`); });
+}
+// Asked before the file is made, because the browser only allows the question straight after a tap.
+async function folderAllowed(f) { try { return await f.queryPermission({ mode: 'readwrite' }) === 'granted' || await f.requestPermission({ mode: 'readwrite' }) === 'granted'; } catch { return false; } }
+async function saveInFolder(f, file) { try { const w = await (await f.getFileHandle(file.name, { create: true })).createWritable(); await w.write(file); await w.close(); return true; } catch (e) { console.warn(e); return false; } }
+// A file chooser that opens in the chosen folder where the browser can do that.
+function chooser(accept, use) {
+  const input = h('input', { type: 'file', accept, hidden: true, onchange: () => { const x = input.files[0]; input.value = ''; if (x) use(x); } });
+  return { input, async open() {
+    const f = folder(); if (!f || !window.showOpenFilePicker) return input.click();
+    let x; try { x = await (await window.showOpenFilePicker({ startIn: f }))[0].getFile(); } catch (e) { if (e.name !== 'AbortError') input.click(); return; }
+    use(x);
+  } };
+}
 function backupTab() {
-  const out = h('div'), make = full => guard(async () => { out.replaceChildren(h('p', null, 'Getting the file ready…')); let f; try { f = await Store.exportFile(full); } catch (e) { out.replaceChildren(); throw e; }
+  const out = h('div'), dir = folder(), make = full => guard(async () => { const into = dir && await folderAllowed(dir); out.replaceChildren(h('p', null, 'Getting the file ready…')); let f; try { f = await Store.exportFile(full); } catch (e) { out.replaceChildren(); throw e; }
+    if (into && await saveInFolder(dir, f)) { if (full) await Store.cfg('lastBackup', today()); out.replaceChildren(h('p', { role: 'status' }, `✓ Saved ${f.name} in ${dir.name}.`)); return toast(`Saved in ${dir.name}.`); }
+    if (dir) toast(`Could not save in ${dir.name}. Use the buttons this time.`);
     const done = () => { if (full) guard(() => Store.cfg('lastBackup', today())); }, size = `${f.name} (${(f.size / 1048576).toFixed(1)} MB)`; let can = false; try { can = !!navigator.canShare && navigator.canShare({ files: [f] }); } catch {}
     const url = URL.createObjectURL(f), dl = h('a.btn' + (can ? '' : '.primary'), { href: url, download: f.name, onclick: done }, 'Download');
     out.replaceChildren(h('p', null, size), h('div.row.left', null, can && h('button.btn.primary', { onclick: async () => { try { await navigator.share({ files: [f] }); done(); } catch (e) { if (e.name !== 'AbortError') toast('Sharing did not work. Try Download.'); } } }, 'AirDrop or save'), dl)); });
-  const file = h('input', { type: 'file', hidden: true, onchange: () => guard(async () => { const x = file.files[0]; file.value = ''; if (!x) return; const d = await Store.readFile(x), a = d.items.filter(i => i.hasAudio).length;
-    confirmSheet(d.full ? 'Restore this full backup?' : 'Load these words?', `Made ${d.made}: ${d.items.length} words, ${a} recordings${d.full ? `, ${d.children.length} children` : ''}. ` + (d.full ? 'It replaces ALL words, recordings, children and progress on this device.' : 'It replaces the words and recordings on this device. Children and their progress here are kept.'), 'Replace', async () => { await Store.restore(d); toast('Done.'); refresh(); }); }) });
-  return h('section', null, h('article.kid', null, h('h2', null, 'Copy words and my voice to the other iPad'), h('p', null, 'Record on one iPad, then send this file to the other. It leaves each child\'s progress alone.'), h('button.btn.primary', { onclick: () => make(false) }, 'Make a words file')),
+  const file = chooser(null, x => guard(async () => { const d = await Store.readFile(x), a = d.items.filter(i => i.hasAudio).length;
+    confirmSheet(d.full ? 'Restore this full backup?' : 'Load these words?', `Made ${d.made}: ${d.items.length} words, ${a} recordings${d.full ? `, ${d.children.length} children` : ''}. ` + (d.full ? 'It replaces ALL words, recordings, children and progress on this device.' : 'It replaces the words and recordings on this device. Children and their progress here are kept.'), 'Replace', async () => { await Store.restore(d); toast('Done.'); refresh(); }); }));
+  return h('section', null, canFolder() && h('article.kid', null, h('h2', null, 'Folder for recordings'), h('p', null, dir ? ['Files save straight to ', h('b', null, dir.name), '. Load buttons open there too.'] : 'Choose a folder once. Your recordings file and backups then save straight into it.'), h('small', null, 'Saving twice in one day replaces that day\'s file. The device may ask you to allow the folder again.'),
+      h('div.row.left', null, h('button.btn' + (dir ? '' : '.primary'), { onclick: pickFolder }, dir ? 'Change folder' : '📁 Choose a folder'), dir && h('button.btn', { onclick: () => guard(async () => { await Store.cfg('folder', null); refresh(); }) }, 'Stop using it'))),
+    h('article.kid', null, h('h2', null, 'Copy words and my voice to the other iPad'), h('p', null, 'Record on one iPad, then send this file to the other. It leaves each child\'s progress alone.'), h('button.btn.primary', { onclick: () => make(false) }, 'Make a words file')),
     h('article.kid', null, h('h2', null, 'Back up everything'), h('p', null, `Words, pictures, recordings, children and progress. Last backup: ${State.cfg.lastBackup || 'never'}.`), h('button.btn.primary', { onclick: () => make(true) }, 'Make a full backup')), out,
-    h('article.kid', null, h('h2', null, 'Load a file'), h('p', null, 'For either kind of file. You will see what is in it before anything changes.'), h('button.btn', { onclick: () => file.click() }, 'Choose a file'), file),
+    h('article.kid', null, h('h2', null, 'Load a file'), h('p', null, 'For either kind of file. You will see what is in it before anything changes.'), h('button.btn', { onclick: () => file.open() }, 'Choose a file'), file.input),
     h('p', null, 'These files hold your recordings and are not locked, so keep them somewhere private.'));
 }
 function settingsTab() {
