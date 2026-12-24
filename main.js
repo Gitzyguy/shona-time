@@ -5,4 +5,5 @@
   if ('speechSynthesis' in window) speechSynthesis.getVoices();
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);
   State.children.length ? whoScreen() : welcomeScreen();
+  Family.start();
 })();

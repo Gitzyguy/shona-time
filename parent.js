@@ -47,7 +47,7 @@ function wordsTab() {
   const done = LESSONS.filter(complete).length, next = LESSONS.find(l => !complete(l)), core = unready(LESSONS.flatMap(mainOf)).length, more = unready(LESSONS.flatMap(extrasOf)).length, name = l => `Lesson ${lessonNo(l)}`;
   // The first unfinished lesson starts open.
   if (!openParts) { const f = next || LESSONS.find(l => unready(extrasOf(l)).length); openParts = new Set(f ? [f.n] : []); }
-  const out = [h('div.status', null, h('p', null, h('b', null, `${done} of ${LESSONS.length} lessons ${done === 1 ? 'is' : 'are'} ready for the children.`)),
+  const out = [Family.sending() && sendBar(), Family.following() && h('p.note', null, 'This device follows the one you record on. Make changes there, not here.'), h('div.status', null, h('p', null, h('b', null, `${done} of ${LESSONS.length} lessons ${done === 1 ? 'is' : 'are'} ready for the children.`)),
     h('p', null, next ? `Next: ${name(next)}, ${next.title}. Its main phrases: ${leftFor(mainOf(next))}.` : 'Every lesson can be played.'),
     core + more ? h('p', null, h('small', null, `Left in all: ${core} main phrases and ${more} extras. The extras can wait, they only add games and practice.`)) : null,
     h('p', null, h('small', null, 'A phrase shows only when it has a picture, your recording and a Checked tick.')))];
@@ -198,20 +198,64 @@ function chooser(accept, use) {
     use(x);
   } };
 }
+// ---- Family sharing ----
+const keyField = (label, hint) => { const i = h('input', { type: 'password', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', placeholder: 'github_pat_…' }); return { i, get: () => i.value.trim(), el: h('label.field', null, label, i, h('small', null, hint)) }; };
+// A button that checks something first. What went wrong is said next to it.
+const tryBtn = (label, msg, fn) => h('button.btn.primary', { onclick: async e => { const b = e.currentTarget; b.disabled = true; msg.textContent = 'Checking…'; try { msg.textContent = await fn() || ''; } catch (x) { if (!x.code) console.error(x); msg.textContent = x.code ? x.message : 'That did not work. Please try again.'; } finally { b.disabled = false; } } }, label);
+const badKey = 'That does not look right. The key starts with github_pat_';
+let sendingNow = false;
+// The Send button, with what it is doing. Shown on the Words and Backup tabs of the device that records.
+function sendBar() {
+  const s = Family.cfg(), left = State.cfg.unsent || !s.at, msg = h('p', { role: 'status' }, sendingNow ? 'Still sending…' : left ? 'You have changes that are not sent yet.' : `✓ Everything is sent. Last sent: ${s.at}.`);
+  const btn = h('button.btn' + (left ? '.primary' : ''), { disabled: sendingNow, onclick: () => go(false) }, '📤 Send to the family');
+  const go = async force => { if (sendingNow) return; sendingNow = true; btn.disabled = true;
+    try { const r = await Family.send(t => { msg.textContent = t; }, force); toast(`Sent. ${r.recordings} recordings are ready for the other devices.`); sendingNow = false; if (btn.isConnected) refresh(); }
+    catch (e) { sendingNow = false; btn.disabled = false; if (!e.code) console.error(e); msg.textContent = e.code === 'newer' ? 'Nothing was sent.' : e.code ? e.message : 'That did not work. Please try again.';
+      if (e.code === 'newer') confirmSheet('Replace what is there?', `${e.message} Sending now replaces it on every device with what is on this one.`, 'Replace it', () => { go(true); }); } };
+  return h('div.sendbar', null, btn, msg);
+}
+// Turning on sending needs the key that can write.
+const recordHere = (title, more) => { const k = keyField('Key for this device', 'The one that can read and write.'), msg = h('p.err', { role: 'status' });
+  return fold('share', 'extra', [h('h3', null, title)], more && h('p', null, more), k.el, msg, tryBtn('Turn it on', msg, async () => { if (!Family.keyOk(k.get())) return badKey; await Family.startSending(k.get()); refresh(); toast('Family sharing is on.'); })); };
+function familyCard() {
+  const s = Family.cfg(), stop = () => h('button.btn', { onclick: () => confirmSheet('Stop family sharing here?', 'The words and recordings stay on this device. It just stops sending or fetching new ones.', 'Stop', async () => { await Family.stop(); refresh(); }) }, 'Stop sharing here');
+  if (!s) return h('article.kid', null, h('h2', null, 'Family sharing'), h('p', null, 'Record on one device, tap Send, and the others fetch the new recordings by themselves. Recordings are locked before they leave this device.'),
+    h('p', null, h('b', null, 'On an iPad or phone that only follows: '), 'use Load a file below, and choose the setup file.'), recordHere('This is the device I record on'));
+  if (Family.following()) return h('article.kid', null, h('h2', null, 'Family sharing'), h('p', null, `This device follows the one you record on. Last new recordings: ${s.at || 'none yet'}.`), s.error && h('p.err', null, s.error),
+    State.cfg.unsent && h('p.err', null, 'Words were changed on this device by hand, so new recordings are not put in by themselves.'),
+    h('div.row.left', null, State.cfg.unsent ? h('button.btn.primary', { onclick: () => confirmSheet('Use the recordings that were sent?', 'The words changed by hand on this device are replaced. Children and progress are kept.', 'Use them', async () => { await Family.save({ rev: '' }); const bad = await Family.look(); await Family.take(); refresh(); toast(bad || 'Done.'); }) }, 'Go back to the sent recordings')
+      : h('button.btn', { onclick: async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Looking…'; await guard(async () => { const bad = await Family.look(), got = await Family.take(); refresh(); toast(bad || (got ? 'New words have arrived.' : 'Nothing new right now.')); }); } }, 'Look now'), stop()), recordHere('Record on this device instead', 'Do this only if it takes over from the device you record on now.'));
+  const k = keyField('Key for the other devices', 'The one that can only read. All the other devices use the same one.'), msg = h('p.err', { role: 'status' }), out = h('div');
+  return h('article.kid', null, h('h2', null, 'Family sharing'), sendBar(), fold('share-add', 'extra', [h('h3', null, 'Add another device')], s.readKey ? h('p', null, 'The key for the other devices is saved here.') : k.el, msg,
+    h('div.row.left', null, tryBtn('Make the setup file', msg, async () => { const key = s.readKey || k.get(); if (!Family.keyOk(key)) return badKey; if (!await Family.readOnly(key)) return 'That key can also change things. For the other devices, make one that can only read.';
+      await Family.save({ readKey: key }); out.replaceChildren(h('p', null, 'Load this file once on each device, then delete it from wherever you sent it. Anyone who has it could hear the recordings.'), handOver(new File([JSON.stringify({ app: 'shona-time', kind: 'setup', version: 1, key, lock: s.lock })], 'shona-time-setup.json', { type: 'application/json' }))); }),
+      s.readKey && h('button.btn', { onclick: () => guard(async () => { await Family.save({ readKey: '' }); refresh(); }) }, 'Use a different key')), out), h('div.row.left', null, stop()));
+}
+// Send or download buttons for one file.
+function handOver(f, done = () => {}) {
+  let can = false; try { can = !!navigator.canShare && navigator.canShare({ files: [f] }); } catch {}
+  return h('div.row.left', null, can && h('button.btn.primary', { onclick: async () => { try { await navigator.share({ files: [f] }); done(); } catch (e) { if (e.name !== 'AbortError') toast('Sharing did not work. Try Download.'); } } }, 'AirDrop or save'), h('a.btn' + (can ? '' : '.primary'), { href: URL.createObjectURL(f), download: f.name, onclick: done }, 'Download'));
+}
+// A setup file was loaded: see what is there, then follow it.
+async function follow(at) {
+  if (!Family.keyOk(at.key) || !Family.lockOk(at.lock)) throw new Error('This setup file is not complete. Make a new one.');
+  toast('Fetching the recordings…'); const got = await Family.peek(at), n = got.d ? got.d.items.filter(i => i.hasAudio).length : 0;
+  confirmSheet('Follow the family recordings?', `${got.d ? `There are ${n} recordings, sent on ${got.d.made}. They replace the words and recordings on this device.` : 'Nothing has been sent yet. It will arrive once you do.'} Children and their progress here are kept. From now on, new recordings arrive by themselves.`, 'Follow', async () => { await Family.startFollowing(at, got); refresh(); toast('Done. This device now follows the family recordings.'); });
+}
+
 function backupTab() {
   const out = h('div'), dir = folder(), make = full => guard(async () => { const into = dir && await folderAllowed(dir); out.replaceChildren(h('p', null, 'Getting the file ready…')); let f; try { f = await Store.exportFile(full); } catch (e) { out.replaceChildren(); throw e; }
     if (into && await saveInFolder(dir, f)) { if (full) await Store.cfg('lastBackup', today()); out.replaceChildren(h('p', { role: 'status' }, `✓ Saved ${f.name} in ${dir.name}.`)); return toast(`Saved in ${dir.name}.`); }
     if (dir) toast(`Could not save in ${dir.name}. Use the buttons this time.`);
-    const done = () => { if (full) guard(() => Store.cfg('lastBackup', today())); }, size = `${f.name} (${(f.size / 1048576).toFixed(1)} MB)`; let can = false; try { can = !!navigator.canShare && navigator.canShare({ files: [f] }); } catch {}
-    const url = URL.createObjectURL(f), dl = h('a.btn' + (can ? '' : '.primary'), { href: url, download: f.name, onclick: done }, 'Download');
-    out.replaceChildren(h('p', null, size), h('div.row.left', null, can && h('button.btn.primary', { onclick: async () => { try { await navigator.share({ files: [f] }); done(); } catch (e) { if (e.name !== 'AbortError') toast('Sharing did not work. Try Download.'); } } }, 'AirDrop or save'), dl)); });
-  const file = chooser(null, x => guard(async () => { const d = await Store.readFile(x), a = d.items.filter(i => i.hasAudio).length;
+    const done = () => { if (full) guard(() => Store.cfg('lastBackup', today())); }, size = `${f.name} (${(f.size / 1048576).toFixed(1)} MB)`;
+    out.replaceChildren(h('p', null, size), handOver(f, done)); });
+  const file = chooser(null, x => guard(async () => { const d = await Store.readFile(x); if (d.setup) return follow(d.setup); const a = d.items.filter(i => i.hasAudio).length;
     confirmSheet(d.full ? 'Restore this full backup?' : 'Load these words?', `Made ${d.made}: ${d.items.length} words, ${a} recordings${d.full ? `, ${d.children.length} children` : ''}. ` + (d.full ? 'It replaces ALL words, recordings, children and progress on this device.' : 'It replaces the words and recordings on this device. Children and their progress here are kept.'), 'Replace', async () => { await Store.restore(d); toast('Done.'); refresh(); }); }));
-  return h('section', null, canFolder() && h('article.kid', null, h('h2', null, 'Folder for recordings'), h('p', null, dir ? ['Files save straight to ', h('b', null, dir.name), '. Load buttons open there too.'] : 'Choose a folder once. Your recordings file and backups then save straight into it.'), h('small', null, 'Saving twice in one day replaces that day\'s file. The device may ask you to allow the folder again.'),
+  return h('section', null, familyCard(), canFolder() && h('article.kid', null, h('h2', null, 'Folder for recordings'), h('p', null, dir ? ['Files save straight to ', h('b', null, dir.name), '. Load buttons open there too.'] : 'Choose a folder once. Your recordings file and backups then save straight into it.'), h('small', null, 'Saving twice in one day replaces that day\'s file. The device may ask you to allow the folder again.'),
       h('div.row.left', null, h('button.btn' + (dir ? '' : '.primary'), { onclick: pickFolder }, dir ? 'Change folder' : '📁 Choose a folder'), dir && h('button.btn', { onclick: () => guard(async () => { await Store.cfg('folder', null); refresh(); }) }, 'Stop using it'))),
     h('article.kid', null, h('h2', null, 'Copy words and my voice to the other iPad'), h('p', null, 'Record on one iPad, then send this file to the other. It leaves each child\'s progress alone.'), h('button.btn.primary', { onclick: () => make(false) }, 'Make a words file')),
     h('article.kid', null, h('h2', null, 'Back up everything'), h('p', null, `Words, pictures, recordings, children and progress. Last backup: ${State.cfg.lastBackup || 'never'}.`), h('button.btn.primary', { onclick: () => make(true) }, 'Make a full backup')), out,
-    h('article.kid', null, h('h2', null, 'Load a file'), h('p', null, 'For either kind of file. You will see what is in it before anything changes.'), h('button.btn', { onclick: () => file.open() }, 'Choose a file'), file.input),
+    h('article.kid', null, h('h2', null, 'Load a file'), h('p', null, 'For any of these files, and for a setup file. You will see what is in it before anything changes.'), h('button.btn', { onclick: () => file.open() }, 'Choose a file'), file.input),
     h('p', null, 'These files hold your recordings and are not locked, so keep them somewhere private.'));
 }
 function settingsTab() {

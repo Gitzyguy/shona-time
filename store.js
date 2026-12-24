@@ -1,9 +1,9 @@
 'use strict';
-// Everything is kept in this device's own storage (IndexedDB). Nothing is sent anywhere.
+// Everything is kept in this device's own storage (IndexedDB). Only family.js sends anything, and only once a parent sets it up.
 const VOWELS = ['a', 'e', 'i', 'o', 'u'];
 const State = { items: [], children: [], cfg: {}, childId: null };
 const Store = (() => {
-  let db; const urls = new Map();
+  let db, edits = 0; const urls = new Map();
   const open = () => new Promise((ok, no) => {
     const r = indexedDB.open('shona-time', 1);
     r.onupgradeneeded = () => { const d = r.result;
@@ -21,7 +21,10 @@ const Store = (() => {
   const forgetAll = () => [...urls.keys()].forEach(forget);
   const place = n => { const i = GROUPS.findIndex(g => g.n === n); return i < 0 ? 999 : i; };
   const sort = () => State.items.sort((a, b) => place(a.lesson) - place(b.lesson) || a.order - b.order);
+  // Any change to the words on this device: noted, so it can be sent to the family, or not overwritten by them.
+  const touched = o => { edits++; o('cfg').put({ k: 'unsent', v: true }); State.cfg.unsent = true; };
   const S = {
+    edits: () => edits,
     async init() {
       db = await open();
       db.onversionchange = () => db.close();
@@ -59,17 +62,17 @@ const Store = (() => {
     },
     async cfg(k, v) { await tx(['cfg'], o => o('cfg').put({ k, v })); State.cfg[k] = v; },
     async saveItem(it) {
-      await tx(['items'], o => o('items').put(it));
+      await tx(['items', 'cfg'], o => { o('items').put(it); touched(o); });
       const i = State.items.findIndex(x => x.id === it.id); if (i < 0) State.items.push(it); else State.items[i] = it; sort();
     },
     async deleteItem(id) {
-      await tx(['items', 'media'], o => { o('items').delete(id); o('media').delete('a:' + id); o('media').delete('p:' + id); });
+      await tx(['items', 'media', 'cfg'], o => { touched(o); o('items').delete(id); o('media').delete('a:' + id); o('media').delete('p:' + id); });
       forget('a:' + id); forget('p:' + id); State.items = State.items.filter(x => x.id !== id);
     },
     // kind: 'a' (audio) or 'p' (photo). blob null removes it.
     async setMedia(it, kind, blob) {
       const key = kind + ':' + it.id, buf = blob && await blob.arrayBuffer(), next = { ...it, [kind === 'a' ? 'hasAudio' : 'hasPhoto']: !!blob };
-      await tx(['items', 'media'], o => { blob ? o('media').put({ key, type: blob.type, buf }) : o('media').delete(key); o('items').put(next); });
+      await tx(['items', 'media', 'cfg'], o => { touched(o); blob ? o('media').put({ key, type: blob.type, buf }) : o('media').delete(key); o('items').put(next); });
       forget(key); State.items[State.items.findIndex(x => x.id === it.id)] = next; return next;
     },
     async url(key) {
@@ -84,16 +87,23 @@ const Store = (() => {
     },
     async deleteChild(id) { await tx(['children'], o => o('children').delete(id)); State.children = State.children.filter(c => c.id !== id); },
 
-    async exportFile(full) {
+    async wordsData() {
       const media = {};
       for (const m of await get('media')) media[m.key] = { type: m.type, data: await b64(new Blob([m.buf])) };
-      const out = { app: 'shona-time', version: 1, kind: full ? 'full' : 'words', made: today(), seeded: State.cfg.seeded, items: State.items, media };
+      return { seeded: State.cfg.seeded, items: State.items, media };
+    },
+    async exportFile(full) {
+      const out = { app: 'shona-time', version: 1, kind: full ? 'full' : 'words', made: today(), ...await S.wordsData() };
       if (full) out.children = State.children;
       return new File([JSON.stringify(out)], `shona-time-${full ? 'backup' : 'words'}-${today()}.json`, { type: 'application/json' });
     },
     // Reads and checks a file without changing anything.
     async readFile(file) {
       let d; try { d = JSON.parse(await file.text()); } catch { throw new Error('This is not a Shona Time file.'); }
+      if (d && d.app === 'shona-time' && d.kind === 'setup') return { setup: { key: String(d.key || ''), lock: String(d.lock || '') } };
+      return S.check(d);
+    },
+    check(d) {
       if (!d || d.app !== 'shona-time' || !Array.isArray(d.items)) throw new Error('This is not a Shona Time file.');
       if (d.version !== 1) throw new Error('This file was made by a newer version of the app. Close and reopen the app, then try again.');
       const str = (v, n = 300) => typeof v === 'string' ? v.slice(0, n) : '', okId = v => typeof v === 'string' && /^[\w-]{1,60}$/.test(v), num = v => Number.isFinite(v) ? v : 0;
@@ -118,6 +128,7 @@ const Store = (() => {
     async restore(d) {
       const old = State.cfg.seeded || [], seeded = [...new Set([...d.seeded, ...(d.full ? [] : old.filter(n => d.seeded.includes(n)))])];
       await tx(['items', 'media', 'children', 'cfg'], o => {
+        touched(o);
         o('items').clear(); o('media').clear(); d.items.forEach(i => o('items').put(i)); d.media.forEach(m => o('media').put(m));
         if (d.full) { o('children').clear(); d.children.forEach(c => o('children').put(c)); }
         o('cfg').put({ k: 'seeded', v: seeded });

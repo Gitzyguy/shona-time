@@ -23,6 +23,7 @@ function whoScreen() {
   State.childId = null;
   show(h('div.who', null, h('h1', null, 'Who is playing?'),
     h('div.faces', null, State.children.map(c => h('button.face', { onclick: () => { State.childId = c.id; homeScreen(); } }, h('span', null, c.avatar), c.name, h('small', null, `⭐ ${starsOf(c)}`)))), lockBtn()));
+  Family.resting(whoScreen);
 }
 
 // ---- Which lessons a child can see, and when the next one opens ----
@@ -63,6 +64,7 @@ function homeScreen() {
   if (games.length > 1) tiles.push(tile(icon('🎮'), 'Games', gamesScreen)); else tiles.push(...games);
   if (done.length) tiles.push(tile(icon('📒'), 'Stickers', stickerScreen), done.length > 1 ? tile(icon('📚'), 'Lessons again', () => againScreen(done)) : tile(drawing(done[0].art), `Lesson ${lessonNo(done[0])} again`, () => runLesson(done[0]), '', 'l' + done[0].n));
   show(top, h('div.tiles', null, tiles));
+  Family.resting(homeScreen);
 }
 function gameTiles(c) {
   const done = lessonsFor(c).filter(l => c.lessons[l.n]), pool = done.flatMap(l => readyItems(l.n)), out = [], next = nextLesson(c);
