@@ -38,11 +38,16 @@ const Store = (() => {
         await tx(['items', 'cfg'], o => { add.forEach(i => o('items').put(i)); o('cfg').put({ k: 'seeded', v: seeded }); });
         State.items.push(...add); State.cfg.seeded = seeded;
       }
-      const stale = State.items.filter(i => !i.hasAudio && !i.checked && WAS[i.id] === i.shona);
+      if (!State.cfg.seeded.includes(BACK.mark)) {
+        const add = SEED.filter(s => BACK.ids.includes(s.id) && !State.items.some(i => i.id === s.id)).map((s, i) => ({ ...s, order: 10 + i, checked: false, hasAudio: false, hasPhoto: false })), seeded = [...State.cfg.seeded, BACK.mark];
+        await tx(['items', 'cfg'], o => { add.forEach(i => o('items').put(i)); o('cfg').put({ k: 'seeded', v: seeded }); });
+        State.items.push(...add); State.cfg.seeded = seeded;
+      }
+      const stale = State.items.filter(i => !i.hasAudio && !i.checked && (WAS[i.id] || []).includes(i.shona));
       if (stale.length) {
-        const now = i => { const s = SEED.find(x => x.id === i.id); return s && { ...s, order: i.order, checked: false, hasAudio: false, hasPhoto: i.hasPhoto }; };
-        await tx(['items', 'media'], o => stale.forEach(i => { const n = now(i); if (n) o('items').put(n); else { o('items').delete(i.id); o('media').delete('p:' + i.id); } }));
-        State.items = State.items.flatMap(i => stale.includes(i) ? now(i) || [] : i);
+        const now = i => ({ ...SEED.find(x => x.id === i.id), order: i.order, checked: false, hasAudio: false, hasPhoto: i.hasPhoto });
+        await tx(['items'], o => stale.forEach(i => o('items').put(now(i))));
+        State.items = State.items.map(i => stale.includes(i) ? now(i) : i);
       }
     },
     async cfg(k, v) { await tx(['cfg'], o => o('cfg').put({ k, v })); State.cfg[k] = v; },
