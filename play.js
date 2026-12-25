@@ -53,7 +53,7 @@ function homeScreen() {
   document.getElementById('toast').className = '';
   const c = kid(); if (!c) return whoScreen(); document.body.classList.toggle('grown', !!c.adult); if (c.adult) return adultHome(); if (!c.look) return lookScreen(); c.stars = starsOf(c);
   const lessons = lessonsFor(c), week = weekDays(), n = week.filter(d => c.days[d]).length;
-  const top = h('header.top', null, h('button.me', { onclick: whoScreen, 'aria-label': `${c.name}. Change player` }, h('span', null, c.avatar), c.name), h('button.round.mine', { onclick: meScreen, 'aria-label': 'All about me' }, '🎨'),
+  const top = h('header.top', null, h('button.me', { onclick: whoScreen, 'aria-label': `${c.name}. Change player` }, h('span', null, c.avatar), c.name), h('button.round.mine', { onclick: meScreen, 'aria-label': 'All about me' }, '🎨'), prizeBtn(c),
     h('div.week', { role: 'img', 'aria-label': `${n} practice days this week` }, Array.from({ length: Math.max(5, n) }, (_, i) => h(i < n ? 'span.on' : 'span', null, c.ball))), starPill(c.stars), lockBtn());
   if (justOpened(c)) saveKid(); // once a lesson has opened it stays open
   if (!lessons.length && readySounds().length < 2) return show(top, h('div.empty', null, drawing('gogo'), h('h1', null, 'Not ready yet'), h('p', null, 'Ask your grown-up to record the words.')));
@@ -77,6 +77,16 @@ function meScreen() {
   const c = kid(), row = (cls, name, key, list, face) => { const d = h('div.choices' + cls, { role: 'group', 'aria-label': name }), draw = () => d.replaceChildren(...list.map(([v, label]) => h('button', { 'aria-label': label, 'aria-pressed': String(c[key] === v), onclick: () => { c[key] = v; saveKid(); draw(); Sound.chime(); } }, face(v)))); draw(); return d; };
   show(h('div.session', null, backTop(starPill(starsOf(c))), h('div.stage', null, h('h1', null, 'All about me'),
     row('.looks', 'Which one is you?', 'look', LOOKS, v => drawing('look', v)), row('', 'My picture', 'avatar', AVATARS.map(a => [a, a]), v => v), row('', 'What moves along the top', 'ball', BALLS.map(b => [b, b]), v => v), h('button.go', { onclick: homeScreen, 'aria-label': 'Done' }, '✓'))));
+}
+// ---- Prizes a grown-up has typed in, one for a lesson. With none typed in, a child sees nothing about prizes at all. ----
+const prizesOf = c => LESSONS.filter(l => c.prizes && c.prizes[l.n] && c.prizes[l.n].text).map(l => ({ l, text: c.prizes[l.n].text, won: !!c.lessons[l.n], given: !!c.prizes[l.n].given }));
+// What there is to show: prizes won and not handed over yet, then the one for the next lesson.
+const prizeShelf = c => { const all = prizesOf(c), next = nextLesson(c); return { won: all.filter(p => p.won && !p.given), next: all.find(p => !p.won && p.l === next) }; };
+function prizeBtn(c) { const { won, next } = prizeShelf(c); return won.length || next ? h('button.round.prize' + (won.length ? '.won' : ''), { onclick: prizeScreen, 'aria-label': 'My prizes' }, '🎁') : null; }
+function prizeScreen() {
+  const { won, next } = prizeShelf(kid()), say = () => Sound.english([...won.map(p => `You won: ${p.text}.`), next ? `Finish lesson ${lessonNo(next.l)} to win: ${next.text}.` : ''].join(' ')); if (!won.length && !next) return homeScreen();
+  show(h('div.session', null, backTop(h('button.round', { onclick: say, 'aria-label': 'Hear it again' }, '🔊')), h('div.stage', null, h('h1', null, 'My prizes'),
+    h('div.needs', null, won.map(p => h('div.need.ok', null, h('span.e', { 'aria-hidden': 'true' }, '🎁'), h('span', null, h('b', null, p.text), h('small', null, 'You won it! Show a grown-up.')))), next && h('div.need.later', null, h('span.e', { 'aria-hidden': 'true' }, '🔒'), h('span', null, h('b', null, next.text), h('small', null, `Finish Lesson ${lessonNo(next.l)} to win this.`))))))); say();
 }
 function gameTiles(c) {
   const done = lessonsFor(c).filter(l => c.lessons[l.n]), pool = done.flatMap(l => readyItems(l.n)), out = [], next = nextLesson(c);
@@ -160,7 +170,7 @@ function runSession(fresh, key, onFinish) {
   const live = () => me === screenNo;
   const next = async () => {
     if (!live()) return; if (c.adult) bar.firstChild.style.width = `${100 * i / steps.length}%`; ball.style.left = `calc(${100 * i / steps.length}% - ${38 * i / steps.length}px)`;
-    if (i >= steps.length) { c.days[today()] = (c.days[today()] || 0) + 1; if (key && c.resume) delete c.resume[key]; if (onFinish) onFinish(c); await saveKid(); return live() && c.adult ? adultDone(won, key) : live() && finishScreen(won, stickersOf(c).filter(x => !hadStickers.has(x.id))); }
+    if (i >= steps.length) { c.days[today()] = (c.days[today()] || 0) + 1; if (key && c.resume) delete c.resume[key]; const had = prizeShelf(c).won.map(p => p.l.n); if (onFinish) onFinish(c); const prize = prizeShelf(c).won.find(p => !had.includes(p.l.n)); await saveKid(); return live() && c.adult ? adultDone(won, key) : live() && finishScreen(won, stickersOf(c).filter(x => !hadStickers.has(x.id)), prize); }
     if (i >= top && ++sitting === 6 && !c.days[today()]) c.days[today()] = 1; // five steps done counts as a practice day
     place(); saveKid();
     const step = steps[i++]; let used = false; if (!counted.has(step)) counted.set(step, { m: 0, s: 0 }); was = counted.get(step); now = { m: 0, s: 0 }; counts = true; back.hidden = i < 2; leave = () => { used = true; };
@@ -473,7 +483,8 @@ function runPractice() {
   if (c.lessons[0]) { const all = readySounds(); if (all.length >= 2) shuffle(all).filter(s => { const p = c.prog[s.id]; return !p || !p.due || p.due <= today(); }).slice(0, 2).forEach(s => S('find', s.id, all)); }
   runSession(steps, 'p');
 }
-function finishScreen(won, got = []) {
+function finishScreen(won, got = [], prize) {
   const c = kid(), said = praiseItem(), from = said && { 'x-gogo': 'gogoWave', 'x-sekuru': 'sekuruWave' }[said.id], bits = Array.from({ length: 24 }, (_, i) => h('i', { style: `left:${Math.random() * 100}%;animation-delay:${Math.random() * 1.5}s` }, [c.ball, '⭐', c.avatar][i % 3]));
-  show(h('div.confetti', { 'aria-hidden': 'true' }, bits), h('div.finish', null, from ? h('div.icon.from', null, stickerPic({ e: from })) : h('div.icon', null, c.avatar), h('h1', null, said ? said.shona : 'Well done!'), won ? h('p.won', null, `You won ${won} ${won === 1 ? 'star' : 'stars'}!`) : null, won ? h('div.starrow', { 'aria-hidden': 'true' }, '⭐'.repeat(Math.min(won, 20))) : null, got.length ? h('button.gotit', { onclick: stickerScreen, 'aria-label': 'New stickers' }, got.map(stickerPic), h('b', null, got.length > 1 ? 'New stickers!' : 'New sticker!')) : null, h('button.go', { onclick: homeScreen, 'aria-label': 'Home' }, '🏠'))); said ? Sound.item(said) : Sound.english('Well done!');
+  const me = show(h('div.confetti', { 'aria-hidden': 'true' }, bits), h('div.finish' + (prize ? '.packed' : ''), null, from ? h('div.icon.from', null, stickerPic({ e: from })) : h('div.icon', null, c.avatar), h('h1', null, said ? said.shona : 'Well done!'), won ? h('p.won', null, `You won ${won} ${won === 1 ? 'star' : 'stars'}!`) : null, won ? h('div.starrow', { 'aria-hidden': 'true' }, '⭐'.repeat(Math.min(won, 20))) : null, got.length ? h('button.gotit', { onclick: stickerScreen, 'aria-label': 'New stickers' }, got.map(stickerPic), h('b', null, got.length > 1 ? 'New stickers!' : 'New sticker!')) : null, prize && h('button.gotit.prizecard', { onclick: prizeScreen }, h('span', { 'aria-hidden': 'true' }, '🎁'), h('b', null, 'You won: ' + prize.text)), h('button.go', { onclick: homeScreen, 'aria-label': 'Home' }, '🏠')));
+  (async () => { await (said ? Sound.item(said) : Sound.english('Well done!')); if (prize && me === screenNo) Sound.english(`You won: ${prize.text}`); })();
 }
