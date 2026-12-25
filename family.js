@@ -3,7 +3,7 @@
 // It is all kept in one private GitHub repository. This is the only place the app ever talks to, and only once a
 // parent has set it up. Everything is locked on this device before it leaves (AES-GCM), so what GitHub holds cannot be read.
 // The GitHub key and the lock stay in this device's cfg and in the setup file, and never go into a backup file.
-const BUILD = 21; // the number in sw.js. A device that has just updated looks again, in case it was too old for some of the words.
+const BUILD = 22; // the number in sw.js. A device that has just updated looks again, in case it was too old for some of the words.
 const Family = (() => {
   const API = 'https://api.github.com/repos/Gitzyguy/shona-family/', README = 'Recordings for Shona Time, written by the app. They are locked and only open on the family\'s own devices.\n';
   let branch = 'main', pending = null, running = null, last = 0, waiting = null;
@@ -49,6 +49,7 @@ const Family = (() => {
     const { key, lock, rev } = cfg(), edits = Store.edits(); say('Looking at what is new…');
     const from = await head(key); let old = null; try { old = await packAt(cfg(), from); } catch (e) { if (e.code !== 'lock' && e.code !== 'bad') throw e; if (!force) throw fail('newer', 'Recordings are already there that this device cannot open.'); }
     if (old && from !== rev && !force) throw fail('newer', `Something else was sent on ${old.made}, with ${old.items.filter(i => i.hasAudio).length} recordings.`);
+    const count = l => l.filter(i => i.hasAudio).length, mine = count(State.items); if (old && !force && mine < count(old.items)) throw fail('fewer', `The family has ${count(old.items)} recordings now. This device has only ${mine}.`);
     const { f, out } = await bundles(), have = new Map((old ? old.parts : []).map(p => [p.print, p.sha])), fresh = out.filter(b => !have.has(b.print)); let n = 0;
     const put = async text => (await call(key, 'git/blobs', { body: { content: await shut(lock, text), encoding: 'base64' } })).sha;
     for (const b of fresh) { say(`Sending ${++n} of ${fresh.length}…`); have.set(b.print, await put(b.text)); }
@@ -89,15 +90,18 @@ const Family = (() => {
   return {
     cfg, sending, following, send, look, save, lockOk, blocked: () => !!pending && !!State.cfg.unsent,
     // Called by the screens where new words may be put in.
-    resting(draw) { waiting = { no: screenNo, draw }; settle(); },
+    resting(draw) { waiting = { no: screenNo, draw, day: today() }; settle(); },
     async take() { const got = pending; pending = null; if (got) await put(got); return !!got; },
     // The device that records. One that was following keeps the same lock, so the others need nothing new.
-    async startSending(key) { await head(key); await canWrite(key); const c = cfg(); pending = null; await Store.cfg('share', { role: 'send', key, lock: c && c.lock || newLock(), rev: c && c.rev || '' }); },
+    async startSending(key) { await head(key); await canWrite(key); const c = cfg(); pending = null; await Store.cfg('share', { role: 'send', key, lock: c && c.lock || newLock(), rev: c && c.rev || '', ...(c && c.role === 'send' ? { at: c.at, readKey: c.readKey || '' } : {}) }); },
+    // A full backup was put back on a device that follows: fetch what was sent last on top of it.
+    async again() { await save({ rev: '' }); await Store.cfg('unsent', false); const bad = await look(); await this.take(); return bad; },
     peek: at => fetchNew(at, '', 0),
     async startFollowing(at, got) { pending = null; await Store.cfg('share', { role: 'get', key: at.key, lock: at.lock }); await put(got); },
     // The key for the other devices must not be able to change anything.
     async readOnly(key) { await head(key); try { await canWrite(key); } catch (e) { if (e.code === 'readonly') return true; throw e; } return false; },
     stop: () => { pending = null; return Store.cfg('share', null); }, keyOk: k => /^github_pat_\w{20,}$/.test(k), test: b => { branch = b; },
-    start() { look(); document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - last > 300000) look(); }); addEventListener('online', look); },
+    // Also draws a home screen again if it was left open overnight.
+    start() { look(); document.addEventListener('visibilitychange', () => { if (document.hidden) return; if (waiting && waiting.no === screenNo && waiting.day !== today()) waiting.draw(); if (Date.now() - last > 300000) look(); }); addEventListener('online', look); },
   };
 })();

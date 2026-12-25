@@ -23,22 +23,25 @@ function phraseRow(it, back, extra) {
 
 // ---- Home ----
 const adultLessons = c => LESSONS.filter(l => begun(c, l) ? readyItems(l.n).length >= 2 : complete(l));
-const learntOf = c => adultLessons(c).flatMap(l => readyItems(l.n)).filter(i => c.prog[i.id]);
+const asksOf = l => readyItems(70 + l.n); // what other people ask, in the little chats
+const learntOf = c => adultLessons(c).flatMap(l => [...readyItems(l.n), ...asksOf(l)]).filter(i => c.prog[i.id]);
 const dueOf = c => learntOf(c).filter(i => !c.prog[i.id].due || c.prog[i.id].due <= today());
+// The lesson to go on with: one left half done, or the first not finished.
+const nextFor = c => { const list = adultLessons(c).filter(l => !c.lessons[l.n]); return list.find(l => savedPlan('l' + l.n)) || list[0]; };
 const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const bigBtn = (title, sub, fn, cls = '') => h('button.big' + cls, { onclick: fn }, h('b', null, title), sub && h('span', null, sub));
 const adultTop = title => h('header.atop', null, h('button.round', { onclick: homeScreen, 'aria-label': 'Go home' }, '✕'), h('h1', null, title));
 function adultHome() {
   backTo = null;
-  const c = kid(), list = adultLessons(c), next = list.find(l => !c.lessons[l.n]), due = dueOf(c), n = weekDays().filter(d => c.days[d]).length, all = State.items.filter(isReady), later = LESSONS.length - list.length, going = next && savedPlan('l' + next.n), chats = list.filter(l => c.lessons[l.n] && talksOf(l.n).length);
+  const c = kid(), list = adultLessons(c), next = nextFor(c), due = learntOf(c).length > 1 ? dueOf(c) : [], some = Math.min(12, due.length), n = weekDays().filter(d => c.days[d]).length, all = State.items.filter(isReady), later = LESSONS.length - list.length, going = next && savedPlan('l' + next.n), chats = list.filter(l => c.lessons[l.n] && talksOf(l.n).length);
   show(h('div.adult', null, h('header.atop', null, h('button.me', { onclick: whoScreen, 'aria-label': `${c.name}. Change player` }, h('span', null, c.avatar), c.name), h('span.days', null, n ? `${plural(n, 'day')} this week` : ''), h('button.lock', { onclick: () => askPin(parentHome), 'aria-label': 'Grown-ups' }, '🔒')),
     !list.length && h('p.info', null, 'The first lesson will be here once its phrases are recorded.'),
-    due.length ? bigBtn(`Review ${plural(due.length, 'phrase')}`, 'Due today, so you do not forget them', runReview, next ? '.second' : '') : null,
+    due.length ? bigBtn(`Review ${plural(some, 'phrase')}`, due.length > some ? `${due.length} are waiting. A few a day is fine.` : 'Due today, so you do not forget them', runReview, next ? '.second' : '') : null,
     next ? bigBtn(going ? 'Keep going' : `Lesson ${lessonNo(next)}: ${next.title}`, going ? `Lesson ${lessonNo(next)}: ${next.title}` : plural(readyItems(next.n).length, 'phrase'), () => going ? adultLesson(next) : lessonPage(next)) : null,
     !due.length && !next && learntOf(c).length > 1 ? bigBtn('Practise', later ? 'You are up to date. More lessons are on the way.' : 'You have finished every lesson', runReview) : null,
     h('div.links', null, bigBtn('📖 Phrasebook', plural(all.length, 'phrase and word', 'phrases and words'), bookScreen, '.link'), chats.length ? bigBtn('💬 Little chats', 'Hear it, choose your answer', runAdultChat, '.link') : null,
       learntOf(c).length ? bigBtn('🎤 Say it aloud', 'Record yourself and compare', () => runSession(shuffle(learntOf(c)).slice(0, 6).map(i => ({ t: 'say', id: i.id }))), '.link') : null),
-    list.length ? h('h2', null, 'Lessons') : null, h('ul.plain', null, list.map(l => { const its = readyItems(l.n), k = its.filter(i => known(c, i)).length; return h('li', null, h('button.lrow', { onclick: () => lessonPage(l) }, h('span.lno' + (c.lessons[l.n] ? '.ok' : ''), null, c.lessons[l.n] ? '✓' : String(lessonNo(l))), h('b', null, l.title), h('small', null, c.lessons[l.n] ? `${k} of ${its.length} known` : plural(its.length, 'phrase')))); })),
+    list.length ? h('h2', null, 'Lessons') : null, h('ul.plain', null, list.map(l => { const its = readyItems(l.n), k = its.filter(i => known(c, i)).length; return h('li', null, h('button.lrow', { onclick: () => lessonPage(l) }, h('span.lno' + (c.lessons[l.n] ? '.ok' : ''), null, c.lessons[l.n] ? '✓' : String(lessonNo(l))), h('b', null, l.title), h('small', null, c.lessons[l.n] ? `${k} of ${its.length} known` : savedPlan('l' + l.n) ? 'Keep going' : plural(its.length, 'phrase')))); })),
     later && list.length ? h('p.quiet', null, `${plural(later, 'more lesson is', 'more lessons are')} waiting to be recorded.`) : null));
   Family.resting(homeScreen);
 }
@@ -46,7 +49,7 @@ function adultHome() {
 function lessonPage(l) {
   const c = kid(), its = readyItems(l.n), going = savedPlan('l' + l.n);
   show(h('div.adult', null, adultTop(`${lessonNo(l)}. ${l.title}`), HOW[l.n] && h('p.info', null, HOW[l.n]), bigBtn(going ? 'Keep going' : c.lessons[l.n] ? 'Do it again' : 'Start', '', () => adultLesson(l)),
-    h('ul.plain', null, its.map(i => phraseRow(i, () => lessonPage(l), known(c, i) && h('span.got', { role: 'img', 'aria-label': 'Known' }, '✓'))))));
+    h('ul.plain', null, [...its, ...asksOf(l)].map(i => phraseRow(i, () => lessonPage(l), known(c, i) && h('span.got', { role: 'img', 'aria-label': 'Known' }, '✓'))))));
 }
 
 // ---- Phrasebook ----
@@ -66,7 +69,7 @@ function adultLesson(l) {
   const c = kid(), its = readyItems(l.n), steps = [], pool = [...its, ...shuffle(learntOf(c).filter(i => i.lesson !== l.n)).slice(0, 4)];
   for (let k = 0; k < its.length; k += 3) { const three = its.slice(k, k + 3); three.forEach(i => steps.push(S2('meet', i))); shuffle(three).forEach(i => steps.push(S2('mean', i, pool))); }
   const pair = ['friend', 'elder'].map(w => its.find(i => i.who === w)); if (pair[0] && pair[1]) steps.push(...shuffle(pair).map(i => S2('who', i)));
-  steps.push(...shuffle(its).map(i => S2('how', i)), ...talksOf(l.n), ...shuffle(its).slice(0, 2).map(i => S2('say', i)));
+  steps.push(...shuffle(its).map(i => S2('how', i)), ...asksOf(l).flatMap(i => [S2('meet', i), S2('mean', i, [i, ...its])]), ...talksOf(l.n), ...shuffle(its).slice(0, 2).map(i => S2('say', i)));
   runSession(steps, 'l' + l.n, x => { x.lessons[l.n] = x.lessons[l.n] || today(); });
 }
 // Up to twelve phrases, the least known first. New ones are tested by ear, better known ones from memory.
@@ -79,16 +82,15 @@ function runAdultChat() { const all = shuffle(LESSONS.filter(l => kid().lessons[
 
 // Meet a phrase: hear it, read it, see when to use it.
 const meetStep = it => (stage, done, ctx) => {
-  const parts = madeOf(it), tip = tipOf(it), hear = () => Sound.item(it), got = kid().prog[it.id];
-  stage.append(h('div.meet', null, h('div.mpic', null, picture(it)), h('p.shona', { lang: 'sn' }, it.shona), h('p.eng', null, it.english), whoChip(it), whenOf(it) && h('p', null, whenOf(it)), tip && h('p.tip', null, tip),
-    parts && h('div.made', null, parts.flatMap((p, k) => [k ? h('span', null, '+') : null, h('button.btn', { onclick: () => Sound.item(p) }, h('span', null, '🔊 ', h('b', { lang: 'sn' }, p.shona)), h('small', null, p.english))])),
-    h('div.row', null, small('🔊 Listen', hear), small('🐢 Slowly', () => Sound.item(it, .65)))),
+  const parts = madeOf(it), tip = tipOf(it), back = readyId(ANSWER_BACK[it.id]), hear = () => Sound.item(it), got = kid().prog[it.id];
+  stage.append(h('div.meet', null, h('div.mpic', null, picture(it)), h('p.shona', { lang: 'sn' }, it.shona), h('p.eng', null, it.english), h('div.row', null, small('🔊 Listen', hear), small('🐢 Slowly', () => Sound.item(it, .65))), whoChip(it), whenOf(it) && h('p', null, whenOf(it)), tip && h('p.tip', null, tip), back && small('🔊 ' + back.shona, () => Sound.item(back)),
+    parts && h('div.made', null, parts.flatMap((p, k) => [k ? h('span', null, '+') : null, h('button.btn', { onclick: () => Sound.item(p) }, h('span', null, '🔊 ', h('b', { lang: 'sn' }, p.shona)), h('small', null, p.english))]))),
     h('div.foot', null, !got && small('I know this', () => { const p = progOf(kid(), it.id); p.knew = 1; p.box = 3; p.due = plusDays(GAP_DAYS[3]); p.ok++; ctx.drop(it.id); saveKid(); done(); }), small('Next', done, '.primary')));
   ctx.hear(hear); hear();
 };
 // Hear it, pick the English. The written Shona comes with the answer.
 const meanStep = (it, pool) => (stage, done, ctx) => {
-  let over = false, first = true; const hear = () => Sound.item(it), others = shuffle(pool.filter((x, k) => x.english !== it.english && pool.findIndex(y => y.english === x.english) === k)).slice(0, 3), word = h('p.shona', { lang: 'sn', hidden: true }, it.shona);
+  let over = false, first = true; const hear = () => Sound.item(it), others = shuffle(pool.filter((x, k) => x.english !== it.english && !twins(x, it) && pool.findIndex(y => y.english === x.english) === k)).slice(0, 3), word = h('p.shona', { lang: 'sn', hidden: true }, it.shona);
   const next = small('Next', done, '.primary'); next.disabled = true;
   const els = shuffle([it, ...others]).map(o => { const b = h('button.opt', { onclick: () => {
     if (over || b.disabled) return; const ok = o.id === it.id; if (first) { first = false; mark(kid(), it.id, ok); if (!ok) ctx.again(S2('mean', it, pool)); if (ok) ctx.star('', true); saveKid(); }
@@ -105,7 +107,7 @@ const howStep = it => (stage, done, ctx) => {
 // The end of any grown-up session.
 function adultDone(won, key) {
   if (backTo) { const f = backTo; backTo = null; return f(); }
-  const c = kid(), next = adultLessons(c).find(l => !c.lessons[l.n]), hard = learntOf(c).filter(i => (c.prog[i.id].recent || []).slice(-1)[0] === 0);
-  show(h('div.adult', null, adultTop('Well done!'), h('p.info', null, won ? `${plural(won, 'right answer')} today. ` : '', key && key[0] === 'l' ? 'These phrases come back tomorrow, then less and less often as you get them right.' : 'Come back tomorrow for a short review.'),
-    hard.length ? [h('h2', null, 'Worth another listen'), h('ul.plain', null, hard.slice(0, 6).map(i => phraseRow(i)))] : null, bigBtn('Done', '', homeScreen), next && key ? bigBtn(`Next: ${next.title}`, plural(readyItems(next.n).length, 'phrase'), () => lessonPage(next), '.second') : null));
+  const c = kid(), next = nextFor(c), more = key === 'p' ? dueOf(c).length : 0, hard = learntOf(c).filter(i => (c.prog[i.id].recent || []).slice(-1)[0] === 0);
+  show(h('div.adult', null, adultTop('Well done!'), h('p.info', null, won ? `${plural(won, 'right answer')} today. ` : '', key && key[0] === 'l' ? 'These phrases come back tomorrow, then less and less often as you get them right.' : more > 1 ? `${more} more are waiting. That is enough for today, or carry on if you like.` : 'Come back tomorrow for a short review.'),
+    hard.length ? [h('h2', null, 'Worth another listen'), h('ul.plain', null, hard.slice(0, 6).map(i => phraseRow(i)))] : null, bigBtn('Done', '', homeScreen), more > 1 ? bigBtn(`Do ${Math.min(12, more)} more`, '', runReview, '.second') : null, next && key ? bigBtn(`Next: ${next.title}`, plural(readyItems(next.n).length, 'phrase'), () => lessonPage(next), '.second') : null));
 }

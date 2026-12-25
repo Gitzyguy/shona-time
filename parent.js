@@ -34,14 +34,17 @@ const asks = i => ASK.has(i.id) && !i.checked;
 const noteOf = i => i.note ? h('small' + (asks(i) ? '.note' : ''), null, (asks(i) ? '⚠️ ' : 'Note: ') + i.note) : null;
 // Two ways to record whatever is missing from a list. lead: the one main button at the top of the page.
 function recBtns(its, title, lead) {
-  const ids = its.filter(i => !i.hasAudio).map(i => i.id), n = ids.length, cls = 'button.btn' + (lead ? '.primary' : ''); if (!n) return [];
+  if (Family.following()) return []; const ids = its.filter(i => !i.hasAudio).map(i => i.id), n = ids.length, cls = 'button.btn' + (lead ? '.primary' : ''); if (!n) return [];
   if (n === 1) return [h(cls, { onclick: () => recordQueue(ids) }, `🎤 Record ${lead || 'it'} (1)`)];
   return [h(cls, { onclick: () => batchScreen(title, ids) }, `🎙️ Record ${lead || 'all'} in one go (${n})`), h('button.btn', { onclick: () => recordQueue(ids) }, '🎤 One at a time')];
 }
 function tickBtn(its) {
-  const tick = its.filter(i => i.hasAudio && !i.checked);
-  return tick.length ? h('button.btn', { onclick: () => confirmSheet(`Tick ${tick.length} as Checked?`, 'Do this once you are happy with the Shona, the English and your recording for: ' + tick.map(i => i.shona).join(', ') + '.', 'Tick them', async () => { for (const i of tick) await Store.saveItem({ ...itemById(i.id), checked: true }); refresh(); }) }, `✓ Tick all recorded (${tick.length})`) : null;
+  if (Family.following()) return null; const left = its.filter(i => i.hasAudio && !i.checked), tick = left.filter(i => !i.unheard), not = left.filter(i => i.unheard);
+  return [not.length ? h('button.btn', { onclick: () => hearAll(not) }, `▶ Hear ${not.length} not played yet`) : null, tick.length ? h('button.btn', { onclick: () => confirmSheet(`Tick ${tick.length} as Checked?`, 'Do this once you are happy with the Shona, the English and your recording for: ' + tick.map(i => i.shona).join(', ') + '.', 'Tick them', async () => { for (const i of tick) await Store.saveItem({ ...itemById(i.id), checked: true }); refresh(); }) }, `✓ Tick all recorded (${tick.length})`) : null].filter(Boolean);
 }
+// Saved from one long recording without being played, so it cannot be ticked until someone has heard it.
+const heardIt = id => { const { unheard, ...it } = itemById(id); return unheard ? guard(() => Store.saveItem(it)) : null; };
+async function hearAll(its) { const me = screenNo; for (const i of its) { toast(`This should say: ${i.shona} (${i.english})`); if (!await Sound.item(i) || me !== screenNo) break; await heardIt(i.id); await wait(500); if (me !== screenNo) return; } if (me === screenNo) refresh(); }
 let openParts = null;
 const fold = (key, cls, head, ...kids) => h('details.' + cls, { open: openParts.has(key), 'data-n': String(key), ontoggle: e => { e.currentTarget.open ? openParts.add(key) : openParts.delete(key); } }, h('summary', null, head), ...kids);
 const count = (text, ok) => h('span.count' + (ok ? '.ok' : ''), null, text);
@@ -49,12 +52,12 @@ function wordsTab() {
   const done = LESSONS.filter(complete).length, next = LESSONS.find(l => !complete(l)), core = unready(LESSONS.flatMap(mainOf)).length, more = unready(LESSONS.flatMap(extrasOf)).length, name = l => `Lesson ${lessonNo(l)}`;
   // The first unfinished lesson starts open.
   if (!openParts) { const f = next || LESSONS.find(l => unready(extrasOf(l)).length); openParts = new Set(f ? [f.n] : []); }
-  const out = [Family.sending() && sendBar(), Family.following() && h('p.note', null, 'This device follows the one you record on. Make changes there, not here.'), h('div.status', null, h('p', null, h('b', null, `${done} of ${LESSONS.length} lessons ${done === 1 ? 'is' : 'are'} ready for the children.`)),
+  const out = [Family.sending() && sendBar(), Family.following() && h('p.note', null, 'This device follows the one you record on, so words are changed there, not here.'), stuckNote(), h('div.status', null, h('p', null, h('b', null, `${done} of ${LESSONS.length} lessons ${done === 1 ? 'is' : 'are'} ready for the children.`)),
     h('p', null, next ? `Next: ${name(next)}, ${next.title}. Its main phrases: ${leftFor(mainOf(next))}.` : 'Every lesson can be played.'),
     core + more ? h('p', null, h('small', null, `Left in all: ${core} main phrases and ${more} extras. The extras can wait, they only add games and practice.`)) : null,
     h('p', null, h('small', null, 'A phrase shows only when it has a picture, your recording and a Checked tick.')))];
   if (!State.children.length) out.push(h('button.btn.primary', { onclick: () => { tab = 'kids'; parentHome(); } }, 'Next: add the children'));
-  out.push(h('div.row.left', null, next && recBtns(mainOf(next), `${name(next)}: ${next.title}`, name(next)), next && !mainOf(next).some(i => !i.hasAudio) && tickBtn(mainOf(next)), h('button.btn', { onclick: () => editScreen(null) }, '＋ Add a word')));
+  out.push(h('div.row.left', null, next && recBtns(mainOf(next), `${name(next)}: ${next.title}`, name(next)), next && !mainOf(next).some(i => !i.hasAudio) && tickBtn(mainOf(next)), !Family.following() && h('button.btn', { onclick: () => editScreen(null) }, '＋ Add a word')));
   // One folding section for each lesson: its main phrases, then the extras folded inside.
   for (const l of LESSONS) {
     const main = mainOf(l), extra = extrasOf(l), left = unready(extra).length, ok = main.filter(isReady).length, pieces = PIECES.find(p => p.n === 90 + l.n), chat = CHATS.find(p => p.n === 70 + l.n), of = p => extra.filter(i => i.lesson === p.n), title = `${name(l)}: ${l.title}`;
@@ -65,15 +68,22 @@ function wordsTab() {
         chat && of(chat).length ? [h('h3', null, chat.title), h('p', null, 'The children hear these questions and pick an answer. They do not have to say them. Another grown-up could record them, so it sounds like a real chat.'), h('div.row.left', null, recBtns(of(chat), `${title}, the chat`)), h('div.list', null, of(chat).map(wordRow))] : null) : null));
   }
   const said = VOICES.flatMap(v => v.ids).map(itemById).filter(Boolean);
-  if (said.length) out.push(fold('voices', 'part', [h('h2', null, 'Lines for Gogo and Sekuru'), count(`${said.filter(i => i.hasAudio).length} of ${said.length} recorded`)], h('p', null, 'Ask each of them for one voice note: their lines in this order, with a pause after each one. Save it on this device, then load it here.'),
-    VOICES.map(v => { const its = v.ids.map(itemById).filter(Boolean); return its.length ? h('div.voicelist', null, h('h3', null, v.who), h('ol.lines', null, its.map(lineRow)), h('div.row.left', null, h('button.btn', { onclick: () => batchScreen(`${v.who}'s lines`, its.map(i => i.id)) }, `🎙️ Load or record ${v.who}'s lines`))) : null; })));
+  if (said.length && !Family.following()) out.push(fold('voices', 'part', [h('h2', null, 'Lines for Gogo and Sekuru'), count(`${said.filter(i => i.hasAudio).length} of ${said.length} recorded`)], h('p', null, 'Ask each of them for one voice note: their lines in this order, with a pause after each one. Save it on this device, then load it here.'),
+    VOICES.map(v => { const its = v.ids.map(itemById).filter(Boolean); return its.length ? h('div.voicelist', null, h('h3', null, v.who), h('ol.lines', null, its.map(lineRow)), h('div.row.left', null, h('button.btn', { onclick: () => batchScreen(`${v.who}'s lines`, its.map(i => i.id)) }, `🎙️ Load or record ${v.who}'s lines`), h('button.btn', { onclick: () => sendLines(v.who, its) }, `📨 Send ${v.who} the list`))) : null; })));
   for (const l of [SOUNDS, PRAISE, ELDER_PRAISE]) { const all = mainOf(l), ok = all.filter(isReady).length; out.push(fold(l.n, 'part', [h('h2', null, l.title), ok === all.length ? count('✓ ready', true) : count(`${ok} of ${all.length} ready`)], h('div.row.left', null, recBtns(all, l.title), tickBtn(all)), h('div.list', null, all.map(wordRow)))); }
   return h('section', null, out);
 }
+// The lines as a plain message, without the notes for the recording parent.
+async function sendLines(who, its) {
+  const text = [`Shona lines for ${who}. Please record them in one voice note, in this order. Wait two seconds after each one.`, '', ...its.map((i, k) => `${k + 1}. ${i.shona} (${i.english.replace(/ \(.* says\)$/, '')})`)].join('\n');
+  if (navigator.share) try { return await navigator.share({ text }); } catch (e) { if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text); toast('Copied. Paste it into a message.'); } catch { sheet(`Lines for ${who}`, [h('p', null, 'Copy this into a message.'), h('textarea', { value: text, rows: 10, readonly: true }), h('div.row', null, h('button.btn', { onclick: () => closeSheet() }, 'Close'))]); }
+}
 function wordRow(it) {
-  return h('article.word', null, h('div.thumb', null, picture(it)), h('div.txt', null, h('b', { lang: 'sn' }, it.shona), h('span', null, it.english), h('small', null, it.when), noteOf(it)),
-    h('div.acts', null, it.hasAudio && h('button.btn', { onclick: () => Sound.item(it), 'aria-label': `Play ${it.shona}` }, '▶'), h('button.btn' + (it.hasAudio ? '' : '.primary'), { onclick: () => recordSheet(it.id, refresh) }, it.hasAudio ? '🎤 Redo' : '🎤 Record'), h('button.btn', { onclick: () => editScreen(it.id) }, 'Edit'),
-      h('label.check', null, h('input', { type: 'checkbox', checked: it.checked, onchange: e => { const v = e.target.checked; guard(() => Store.saveItem({ ...it, checked: v })).then(refresh); } }), 'Checked')));
+  if (Family.following()) return h('article.word', null, h('div.thumb', null, picture(it)), h('div.txt', null, h('b', { lang: 'sn' }, it.shona), h('span', null, it.english), h('small', null, it.when)), h('div.acts', null, it.hasAudio && h('button.btn', { onclick: () => Sound.item(it), 'aria-label': `Play ${it.shona}` }, '▶'), h('small', null, isReady(it) ? '✓ ready' : 'not ready yet')));
+  return h('article.word', null, h('div.thumb', null, picture(it)), h('div.txt', null, h('b', { lang: 'sn' }, it.shona), h('span', null, it.english), h('small', null, it.when), noteOf(it), it.unheard && h('small.note', null, 'Not played yet. Play it before you tick it.')),
+    h('div.acts', null, it.hasAudio && h('button.btn', { onclick: async () => { const me = screenNo; if (await Sound.item(it) && it.unheard && me === screenNo) { await heardIt(it.id); refresh(); } }, 'aria-label': `Play ${it.shona}` }, '▶'), h('button.btn' + (it.hasAudio ? '' : '.primary'), { onclick: () => recordSheet(it.id, refresh) }, it.hasAudio ? '🎤 Redo' : '🎤 Record'), h('button.btn', { onclick: () => editScreen(it.id) }, 'Edit'),
+      h('label.check', null, h('input', { type: 'checkbox', checked: it.checked, onchange: e => { const v = e.target.checked; if (v && it.unheard) { e.target.checked = false; return toast('Please play it first.'); } guard(() => Store.saveItem({ ...it, checked: v })).then(refresh); } }), 'Checked')));
 }
 const lineRow = (it, k) => h('li.line', null, h('span.lineno', null, String(k + 1)), h('div.txt', null, h('b', { lang: 'sn' }, it.shona), h('span', null, it.english), noteOf(it), it.hasAudio && h('small', null, 'Recorded already. A new recording replaces it.')));
 
@@ -113,9 +123,9 @@ function checkScreen(title, its, take) {
         !own[k] && flow[k] && flow[k + 1] && h('button.btn', { onclick: () => change(k, () => flow.splice(k, 2, { parts: [...flow[k].parts, ...flow[k + 1].parts] })) }, 'Cut short, add the next sound'), h('button.btn', { onclick: () => again(k) }, '🎤 Say this line again'))));
     list.replaceChildren(...rows); foot(); };
   const done = () => { urls.forEach(u => URL.revokeObjectURL(u)); };
-  const save = yes => busy || guard(async () => { busy = true; hush(); let c = 0; try { for (let k = 0; k < n; k++) { const it = itemById(its[k].id); if (!at(k) || !it) continue; await Store.saveItem({ ...await Store.setMedia(it, 'a', blob(at(k))), checked: yes }); c++; } } finally { busy = false; } done(); openParts = null; parentHome(); toast(`${c} saved${yes ? ' and ticked' : '. Tick them once you have checked them'}.`); });
+  const save = yes => busy || guard(async () => { busy = true; hush(); let c = 0; try { for (let k = 0; k < n; k++) { const it = itemById(its[k].id); if (!at(k) || !it) continue; const heardK = ok(k); await Store.saveItem({ ...await Store.setMedia(it, 'a', blob(at(k))), checked: yes, ...(heardK ? {} : { unheard: true }) }); c++; } } finally { busy = false; } done(); openParts = null; parentHome(); toast(`${c} saved${yes ? ' and ticked' : '. Tick them once you have checked them'}.`); });
   const live = () => me === screenNo, me = show(h('div.parent', null, h('header.ptop', null, h('h1', null, 'Check each line'), h('button.btn', { onclick: () => confirmSheet('Leave without saving?', 'This recording will be thrown away.', 'Leave', () => { done(); batchScreen(title, its.map(i => i.id)); }) }, 'Back')),
-    h('section', null, h('h2', null, title), h('p.status', null, h('b', null, `I heard ${found} ${found === 1 ? 'sound' : 'sounds'} for ${n} lines. `), found === n ? 'Play them all and check that each one says the right line.' : found > n ? 'Something was said twice, or there was a noise. Play them all, and at the first wrong one tap Wrong?' : 'A line may be missing, or two ran together. Play them all, and at the first wrong one tap Wrong?'),
+    h('section', null, h('h2', null, title), h('p.status', null, h('b', null, `I heard ${found} ${found === 1 ? 'sound' : 'sounds'} for ${n} lines. `), found === n ? 'Play them all. The number can match even when one is wrong, such as a cough and a missed line.' : found > n ? 'Something was said twice, or there was a noise. Play them all, and at the first wrong one tap Wrong?' : 'A line may be missing, or two ran together. Play them all, and at the first wrong one tap Wrong?'),
       list, h('div.bar', null, msg, undo, all, h('div.row.left', null, tick, later)))));
   draw();
 }
@@ -160,21 +170,24 @@ async function shrink(file) {
     return await new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('That picture could not be opened.')), 'image/jpeg', .85)); } finally { URL.revokeObjectURL(u); }
 }
 
+let tableOpen = null; const lastDay = c => { const d = Object.keys(c.days).sort().pop(); return !d ? 'not yet' : d === today() ? 'today' : d === plusDays(-1) ? 'yesterday' : new Date(d + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }); };
 function kidsTab() {
   const grownLine = c => { const all = learntOf(c); return h('p', null, `Learning from the grown-up lessons. Lessons finished: ${Object.keys(c.lessons).length}. Phrases met: ${all.length}, known: ${all.filter(i => known(c, i)).length}. Due for review: ${dueOf(c).length}.`); };
   return h('section', null, State.children.map(c => { const wk = weekDays().filter(d => c.days[d]).length, its = State.items.filter(i => c.prog[i.id]), hard = its.filter(i => isHard(c.prog[i.id]));
     return h('article.kid', null, h('div.row.left', null, h('span.icon', null, c.avatar), h('h2', null, c.name), h('button.btn', { onclick: () => childSheet(c) }, 'Edit')),
-      c.adult ? grownLine(c) : h('p', null, `Practised ${wk} ${wk === 1 ? 'day' : 'days'} this week, ${Object.keys(c.days).length} in all. Lessons finished: ${Object.keys(c.lessons).filter(k => k !== '0').length}. Family challenges done: ${Object.keys(c.challenges).length}.`), !c.adult && nextLine(c), !c.adult && prizeList(c),
-      h('p', null, h('b', null, 'Finding hard: '), hard.length ? hard.map(i => i.role === 'sound' ? `the sound ${i.shona}` : i.shona).join(' · ') : its.length ? 'nothing right now' : 'no practice yet'),
-      its.length ? h('div.scroll', null, h('table', null, h('thead', null, h('tr', null, ['Word', 'How well known', 'Right first try', 'Missed', 'Said aloud', 'Comes back'].map(t => h('th', null, t)))), h('tbody', null, its.map(i => { const p = c.prog[i.id]; return h('tr', null, h('td', null, i.role === 'sound' ? `Sound: ${i.shona}` : i.shona), h('td', { 'aria-label': `${p.box} of 5` }, '●'.repeat(p.box) + '○'.repeat(5 - p.box)), h('td', null, String(p.ok)), h('td', null, String(p.miss)), h('td', null, String(p.said)), h('td', null, !p.due || p.due <= today() ? 'Today' : p.due)); })))) : null); }),
+      c.adult ? grownLine(c) : h('p', null, `Practised ${wk} ${wk === 1 ? 'day' : 'days'} this week, ${Object.keys(c.days).length} in all. Lessons finished: ${Object.keys(c.lessons).filter(k => k !== '0').length}. Family challenges done: ${Object.keys(c.challenges).length}.`), h('p', null, h('b', null, 'Last practised: '), lastDay(c)), !c.adult && nextLine(c), !c.adult && prizeList(c),
+      h('p', null, h('b', null, 'Finding hard: '), hard.length ? h('span.hardrow', null, hard.map(i => h('button.btn', { disabled: !i.hasAudio, onclick: () => Sound.item(i) }, `▶ ${i.role === 'sound' ? 'the sound ' : ''}${i.shona}`))) : its.length ? 'nothing right now' : 'no practice yet'),
+      its.length ? h('details.extra', { open: tableOpen === c.id, ontoggle: e => { if (e.target.open) tableOpen = c.id; else if (tableOpen === c.id) tableOpen = null; } }, h('summary', null, h('h3', null, `All ${its.length} words, weakest first`)), h('div.scroll', null, h('table', null, h('thead', null, h('tr', null, ['Word', 'How well known', 'Missed'].map(t => h('th', null, t)))), h('tbody', null, [...its].sort((a, b) => c.prog[a.id].box - c.prog[b.id].box || c.prog[b.id].miss - c.prog[a.id].miss).map(i => { const p = c.prog[i.id]; return h('tr', null, h('td', null, i.role === 'sound' ? `Sound: ${i.shona}` : i.shona), h('td', { 'aria-label': `${p.box} of 5` }, '●'.repeat(p.box) + '○'.repeat(5 - p.box)), h('td', null, String(p.miss))); }))))) : null); }),
     h('div.row.left', null, h('button.btn.primary', { onclick: () => childSheet(null) }, '＋ Add a child'), h('button.btn', { onclick: () => childSheet(null, true) }, '＋ Add a grown-up')),
     h('p', null, h('small', null, 'A grown-up gets the same recordings with the written words, notes and a phrasebook.')));
 }
 // Prizes: an empty box means no prize, and the child sees nothing about it. The text is read aloud in an English voice.
 const PRIZE_IDEAS = { 1: 'Video call Gogo and Sekuru', 2: 'Choose a family photo to frame', 11: 'Family question game', 12: 'Show a favourite toy to the family', 4: 'Choose dinner and help cook', 14: 'Treasure hunt at home', 9: 'Choose the family movie', 8: 'Charades night', 10: 'A long call with Gogo', 3: 'Shootout with a grown-up', 13: 'Basketball game with a grown-up', 6: 'Trip to the zoo', 5: 'You are the boss for an hour', 7: 'Car spotting drive and a treat' };
-let prizesOpen = null, prizeQueue = Promise.resolve(); // saved one after another, so two quick changes cannot undo each other
+let prizesOpen = null, kidQueue = Promise.resolve();
+// Changes to a child are saved one after another, each on top of the last, so two quick ones cannot undo each other.
+const editKid = (id, change) => kidQueue = kidQueue.then(() => guard(async () => { const c = State.children.find(x => x.id === id); if (c) await Store.saveChild({ ...c, ...change(c) }); }));
 function prizeList(c) {
-  const now = () => State.children.find(x => x.id === c.id), save = (n, change) => prizeQueue = prizeQueue.then(() => guard(async () => { const k = now(), p = { ...(k.prizes || {}) }; const next = change(p[n] || {}); if (next.text) p[n] = next; else delete p[n]; await Store.saveChild({ ...k, prizes: p }); sum.textContent = tally(); }));
+  const now = () => State.children.find(x => x.id === c.id), save = async (n, change) => { await editKid(c.id, k => { const p = { ...(k.prizes || {}) }, next = change(p[n] || {}); if (next.text) p[n] = next; else delete p[n]; return { prizes: p }; }); sum.textContent = tally(); };
   const tally = () => { const all = prizesOf(now()), owed = all.filter(p => p.won && !p.given).length; return all.length ? `${all.length} set${owed ? `, ${owed} to give` : ''}` : 'none set'; }, sum = h('span', null, tally());
   return h('details.prizes', { open: prizesOpen === c.id, ontoggle: e => { if (e.target.open) prizesOpen = c.id; else if (prizesOpen === c.id) prizesOpen = null; } }, h('summary', null, h('b', null, '🎁 Prizes'), ' ', sum),
     h('p', null, h('small', null, 'Type a prize for any lesson. An empty box means no prize, and nothing shows for the child. The words in grey are only ideas. The prize is read aloud in English.')),
@@ -186,8 +199,8 @@ function prizeList(c) {
 function nextLine(c) {
   const l = nextLesson(c), wait = LESSONS.find(x => !c.lessons[x.n]); if (!l) return h('p', null, h('b', null, 'Next lesson: '), wait ? `Lesson ${lessonNo(wait)}, ${wait.title}, is waiting for you. Its main phrases: ${leftFor(mainOf(wait))}.` : 'all lessons finished.');
   const w = waitingFor(c, l), name = `Lesson ${lessonNo(l)}, ${l.title}`; if (!w) return h('p', null, h('b', null, 'Next lesson: '), `${name}. It is open now.`);
-  return h('div', null, h('p', null, h('b', null, 'Next lesson: '), `${name}. Opens when ${w.need} words from Lesson ${lessonNo(w.last)} are known (${w.have} so far, each needs a right answer on two different days) and the family challenge is ticked (${w.did ? 'done' : 'not yet'}).`),
-    h('button.btn', { onclick: () => guard(async () => { await Store.saveChild({ ...c, open: { ...c.open, [l.n]: today() } }); refresh(); }) }, `Open Lesson ${lessonNo(l)} now`));
+  return h('div', null, h('p', null, h('b', null, 'Next lesson: '), `${name}. Opens when ${w.need} words from Lesson ${lessonNo(w.last)} are known (${w.have} so far, each needs a right answer on two different days) and the family challenge is ticked (${w.did ? 'done' : 'not yet'}).`), w.did ? null : h('p', null, h('b', null, 'Family challenge to do: '), challengeText(w.last)),
+    h('button.btn', { onclick: async () => { await editKid(c.id, k => ({ open: { ...k.open, [l.n]: today() } })); refresh(); } }, `Open Lesson ${lessonNo(l)} now`));
 }
 function childSheet(c, adult = !!(c && c.adult)) {
   const name = h('input', { type: 'text', maxlength: 30, value: c ? c.name : '', autocomplete: 'off' }); const faces = adult ? GROWN : AVATARS; let av = c ? c.avatar : faces[State.children.length % faces.length], ball = c ? c.ball : BALLS[State.children.length % 2];
@@ -195,7 +208,7 @@ function childSheet(c, adult = !!(c && c.adult)) {
   let face = (c && c.look) || ''; const looks = h('div.row.pick.looks'), drawLooks = () => looks.replaceChildren(...LOOKS.map(([k, t]) => h('button', { 'aria-label': t, 'aria-pressed': String(k === face), onclick: () => { face = k; drawLooks(); } }, drawing('look', k)))); drawLooks();
   sheet(adult ? (c ? 'Edit grown-up' : 'Add a grown-up') : c ? 'Edit child' : 'Add a child', [h('label.field', null, 'Name or initials', name, h('small', null, 'Stays on this device.')), pick(faces, () => av, v => av = v), !adult && h('p', null, h('b', null, 'What moves along the top')), !adult && pick(BALLS, () => ball, v => ball = v), !adult && h('p', null, h('b', null, 'Which child is in the pictures')), !adult && looks,
     h('div.row', null, c && h('button.btn.danger', { onclick: () => confirmSheet(`Remove ${c.name}?`, 'This deletes their progress from this device.', 'Remove', async () => { await Store.deleteChild(c.id); refresh(); }) }, 'Remove'), h('button.btn', { onclick: () => closeSheet() }, 'Cancel'),
-      h('button.btn.primary', { onclick: () => { const n = name.value.trim(); if (!n) return toast('Please type a name or initials.'); guard(async () => { await Store.saveChild(c ? { ...c, name: n, avatar: av, ball, ...(face ? { look: face } : {}) } : { id: 'c-' + Date.now().toString(36), name: n, avatar: av, ball, prog: {}, days: {}, lessons: {}, challenges: {}, ...(face ? { look: face } : {}), ...(adult ? { adult: true } : {}) }); refresh(); }); } }, 'Save'))]);
+      h('button.btn.primary', { onclick: () => { const n = name.value.trim(); if (!n) return toast('Please type a name or initials.'); guard(async () => { if (c) await editKid(c.id, () => ({ name: n, avatar: av, ball, ...(face ? { look: face } : {}) })); else await Store.saveChild({ id: 'c-' + Date.now().toString(36), name: n, avatar: av, ball, prog: {}, days: {}, lessons: {}, challenges: {}, ...(face ? { look: face } : {}), ...(adult ? { adult: true } : {}) }); refresh(); }); } }, 'Save'))]);
 }
 
 // ---- A folder picked once (Chrome only, iPads do not offer it). The browser keeps it in cfg, so it never goes into a backup file. ----
@@ -229,26 +242,28 @@ function sendBar() {
   const btn = h('button.btn' + (left ? '.primary' : ''), { disabled: sendingNow, onclick: () => go(false) }, '📤 Send to the family');
   const go = async force => { if (sendingNow) return; sendingNow = true; btn.disabled = true;
     try { const r = await Family.send(t => { msg.textContent = t; }, force); toast(`Sent. ${r.recordings} recordings are ready for the other devices.`); sendingNow = false; if (btn.isConnected) refresh(); }
-    catch (e) { sendingNow = false; btn.disabled = false; if (!e.code) console.error(e); msg.textContent = e.code === 'newer' ? 'Nothing was sent.' : e.code ? e.message : 'That did not work. Please try again.';
-      if (e.code === 'newer') confirmSheet('Replace what is there?', `${e.message} Sending now replaces it on every device with what is on this one.`, 'Replace it', () => { go(true); }); } };
+    catch (e) { sendingNow = false; btn.disabled = false; if (!e.code) console.error(e); msg.textContent = e.code === 'newer' || e.code === 'fewer' ? 'Nothing was sent.' : e.code ? e.message : 'That did not work. Please try again.';
+      if (e.code === 'key') msg.textContent += ' Then put it in on the Backup tab, under "Use a new key on this device".';
+      if (e.code === 'newer' || e.code === 'fewer') confirmSheet(e.code === 'fewer' ? 'Send fewer recordings?' : 'Replace what is there?', `${e.message} Sending now replaces it on every device with the ${State.items.filter(i => i.hasAudio).length} recordings on this one.`, 'Replace it', () => { go(true); }); } };
   return h('div.sendbar', null, btn, msg);
 }
 // Turning on sending needs the key that can write.
-const recordHere = (title, more) => { const k = keyField('Key for this device', 'The one that can read and write.'), msg = h('p.err', { role: 'status' });
-  return fold('share', 'extra', [h('h3', null, title)], more && h('p', null, more), k.el, msg, tryBtn('Turn it on', msg, async () => { if (!Family.keyOk(k.get())) return badKey; await Family.startSending(k.get()); refresh(); toast('Family sharing is on.'); })); };
+const recordHere = (title, more, yes = 'Turn it on') => { const k = keyField('Key for this device', 'The one that can read and write.'), msg = h('p.err', { role: 'status' });
+  return fold('share-' + yes, 'extra', [h('h3', null, title)], more && h('p', null, more), k.el, msg, tryBtn(yes, msg, async () => { if (!Family.keyOk(k.get())) return badKey; await Family.startSending(k.get()); refresh(); toast('Family sharing is on.'); })); };
+// Changed by hand while following: new recordings wait, so say so and offer the way back.
+const stuckNote = () => Family.following() && State.cfg.unsent ? h('div.status', null, h('p.err', null, 'Words were changed on this device by hand, so new recordings are not put in by themselves.'), h('button.btn.primary', { onclick: () => confirmSheet('Use the recordings that were sent?', 'The words changed by hand on this device are replaced. Children and progress are kept.', 'Use them', async () => { const bad = await Family.again(); refresh(); toast(bad || 'Done.'); }) }, 'Go back to the sent recordings')) : null;
 function familyCard() {
-  const s = Family.cfg(), stop = () => h('button.btn', { onclick: () => confirmSheet('Stop family sharing here?', 'The words and recordings stay on this device. It just stops sending or fetching new ones.', 'Stop', async () => { await Family.stop(); refresh(); }) }, 'Stop sharing here');
+  const s = Family.cfg(), stop = () => h('button.btn', { onclick: () => confirmSheet('Stop family sharing here?', 'The words and recordings stay on this device. It just stops sending or fetching new ones.' + (Family.sending() ? ' If you turn it on again later, every other device will need a new setup file. If your key has run out, use "Use a new key on this device" instead.' : ''), 'Stop', async () => { await Family.stop(); refresh(); }) }, 'Stop sharing here');
   if (!s) return h('article.kid', null, h('h2', null, 'Family sharing'), h('p', null, 'Record on one device, tap Send, and the others fetch the new recordings by themselves. Recordings are locked before they leave this device.'),
     h('p', null, h('b', null, 'On an iPad or phone that only follows: '), 'use Load a file below, and choose the setup file.'), recordHere('This is the device I record on'));
   if (Family.following()) return h('article.kid', null, h('h2', null, 'Family sharing'), h('p', null, `This device follows the one you record on. Last new recordings: ${s.at || 'none yet'}.`), s.error && h('p.err', null, s.error),
-    State.cfg.unsent && h('p.err', null, 'Words were changed on this device by hand, so new recordings are not put in by themselves.'),
-    h('div.row.left', null, State.cfg.unsent ? h('button.btn.primary', { onclick: () => confirmSheet('Use the recordings that were sent?', 'The words changed by hand on this device are replaced. Children and progress are kept.', 'Use them', async () => { await Family.save({ rev: '' }); const bad = await Family.look(); await Family.take(); refresh(); toast(bad || 'Done.'); }) }, 'Go back to the sent recordings')
-      : h('button.btn', { onclick: async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Looking…'; await guard(async () => { const bad = await Family.look(), got = await Family.take(); refresh(); toast(bad || (got ? 'New words have arrived.' : 'Nothing new right now.')); }); } }, 'Look now'), stop()), recordHere('Record on this device instead', 'Do this only if it takes over from the device you record on now.'));
+    stuckNote(),
+    h('div.row.left', null, !State.cfg.unsent && h('button.btn', { onclick: async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Looking…'; await guard(async () => { const bad = await Family.look(), got = await Family.take(); refresh(); toast(bad || (got ? 'New words have arrived.' : 'Nothing new right now.')); }); } }, 'Look now'), stop()), recordHere('Record on this device instead', 'Do this only if it takes over from the device you record on now.'));
   const k = keyField('Key for the other devices', 'The one that can only read. All the other devices use the same one.'), msg = h('p.err', { role: 'status' }), out = h('div');
   return h('article.kid', null, h('h2', null, 'Family sharing'), sendBar(), fold('share-add', 'extra', [h('h3', null, 'Add another device')], s.readKey ? h('p', null, 'The key for the other devices is saved here.') : k.el, msg,
     h('div.row.left', null, tryBtn('Make the setup file', msg, async () => { const key = s.readKey || k.get(); if (!Family.keyOk(key)) return badKey; if (!await Family.readOnly(key)) return 'That key can also change things. For the other devices, make one that can only read.';
       await Family.save({ readKey: key }); out.replaceChildren(h('p', null, 'Load this file once on each device, then delete it from wherever you sent it. Anyone who has it could hear the recordings.'), handOver(new File([JSON.stringify({ app: 'shona-time', kind: 'setup', version: 1, key, lock: s.lock })], 'shona-time-setup.json', { type: 'application/json' }))); }),
-      s.readKey && h('button.btn', { onclick: () => guard(async () => { await Family.save({ readKey: '' }); refresh(); }) }, 'Use a different key')), out), h('div.row.left', null, stop()));
+      s.readKey && h('button.btn', { onclick: () => guard(async () => { await Family.save({ readKey: '' }); refresh(); }) }, 'Use a different key')), out), recordHere('Use a new key on this device', 'For when the old one has run out. The other devices need nothing new.', 'Use this key'), h('div.row.left', null, stop()));
 }
 // Send or download buttons for one file.
 function handOver(f, done = () => {}) {
@@ -259,7 +274,7 @@ function handOver(f, done = () => {}) {
 async function follow(at) {
   if (!Family.keyOk(at.key) || !Family.lockOk(at.lock)) throw new Error('This setup file is not complete. Make a new one.');
   toast('Fetching the recordings…'); const got = await Family.peek(at), n = got.d ? got.d.items.filter(i => i.hasAudio).length : 0;
-  confirmSheet('Follow the family recordings?', `${got.d ? `There are ${n} recordings, sent on ${got.d.made}. They replace the words and recordings on this device.` : 'Nothing has been sent yet. It will arrive once you do.'} Children and their progress here are kept. From now on, new recordings arrive by themselves.`, 'Follow', async () => { await Family.startFollowing(at, got); refresh(); toast('Done. This device now follows the family recordings.'); });
+  confirmSheet('Follow the family recordings?', `${got.d ? `There are ${n} recordings, sent on ${got.d.made}. They replace the words and recordings on this device.` : 'Nothing has been sent yet. It will arrive once you do.'} Children and their progress here are kept. From now on, new recordings arrive by themselves.`, 'Follow', async () => { await Family.startFollowing(at, got); refresh(); toast('Done. Now delete the setup file from this device, and the message it came in.'); });
 }
 
 function backupTab() {
@@ -268,11 +283,12 @@ function backupTab() {
     if (dir) toast(`Could not save in ${dir.name}. Use the buttons this time.`);
     const done = () => { if (full) guard(() => Store.cfg('lastBackup', today())); }, size = `${f.name} (${(f.size / 1048576).toFixed(1)} MB)`;
     out.replaceChildren(h('p', null, size), handOver(f, done)); });
-  const file = chooser(null, x => guard(async () => { const d = await Store.readFile(x); if (d.setup) return follow(d.setup); const a = d.items.filter(i => i.hasAudio).length;
-    confirmSheet(d.full ? 'Restore this full backup?' : 'Load these words?', `Made ${d.made}: ${d.items.length} words, ${a} recordings${d.full ? `, ${d.children.length} children` : ''}. ` + (d.full ? 'It replaces ALL words, recordings, children and progress on this device.' : 'It replaces the words and recordings on this device. Children and their progress here are kept.'), 'Replace', async () => { await Store.restore(d); toast('Done.'); refresh(); }); }));
+  const file = chooser(null, x => guard(async () => { const d = await Store.readFile(x); if (d.setup) return follow(d.setup); const a = d.items.filter(i => i.hasAudio).length, now = State.items.filter(i => i.hasAudio).length;
+    if (!d.full && Family.following()) throw new Error('This device gets its words from the one you record on, so it does not need a words file.');
+    confirmSheet(d.full ? 'Restore this full backup?' : 'Load these words?', `Made ${d.made}: ${d.items.length} words, ${a} recordings${d.full ? `, ${d.children.length} children` : ''}. ` + (d.full ? 'It replaces ALL words, recordings, children and progress on this device.' : 'It replaces the words and recordings on this device. Children and their progress here are kept.') + ` This device has ${now} recordings now.` + (a < now ? ` ⚠️ You would lose ${now - a} or more recordings. Make a full backup first if you are not sure.` : ''), 'Replace', async () => { await Store.restore(d); const bad = Family.following() ? await Family.again() : ''; refresh(); toast(bad || 'Done.'); }); }));
   return h('section', null, familyCard(), canFolder() && h('article.kid', null, h('h2', null, 'Folder for recordings'), h('p', null, dir ? ['Files save straight to ', h('b', null, dir.name), '. Load buttons open there too.'] : 'Choose a folder once. Your recordings file and backups then save straight into it.'), h('small', null, 'Saving twice in one day replaces that day\'s file. The device may ask you to allow the folder again.'),
       h('div.row.left', null, h('button.btn' + (dir ? '' : '.primary'), { onclick: pickFolder }, dir ? 'Change folder' : '📁 Choose a folder'), dir && h('button.btn', { onclick: () => guard(async () => { await Store.cfg('folder', null); refresh(); }) }, 'Stop using it'))),
-    h('article.kid', null, h('h2', null, 'Copy words and my voice to the other iPad'), h('p', null, 'Record on one iPad, then send this file to the other. It leaves each child\'s progress alone.'), h('button.btn.primary', { onclick: () => make(false) }, 'Make a words file')),
+    !Family.cfg() && h('article.kid', null, h('h2', null, 'Copy words and my voice to the other iPad'), h('p', null, 'Record on one iPad, then send this file to the other. It leaves each child\'s progress alone.'), h('button.btn.primary', { onclick: () => make(false) }, 'Make a words file')),
     h('article.kid', null, h('h2', null, 'Back up everything'), h('p', null, `Words, pictures, recordings, children and progress. Last backup: ${State.cfg.lastBackup || 'never'}.`), h('button.btn.primary', { onclick: () => make(true) }, 'Make a full backup')), out,
     h('article.kid', null, h('h2', null, 'Load a file'), h('p', null, 'For any of these files, and for a setup file. You will see what is in it before anything changes.'), h('button.btn', { onclick: () => file.open() }, 'Choose a file'), file.input),
     h('p', null, 'These files hold your recordings and are not locked, so keep them somewhere private.'));
