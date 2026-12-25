@@ -303,8 +303,8 @@ const OLD_NOTES = {
 // Lines another grown-up can record, from several lessons, in the order to read them out.
 // Only lines a grandparent would really say to a child. A new friend asks "What is your name?", so that one is not here.
 const VOICES = [
-  { who: 'Gogo', ids: ['l10-wakadiiwo', 'l10-famba', 'b79-unenzara', 'b79-unenyota', 'b74-unodachii', 'b72-ndiani', 'x-gogo'] },
-  { who: 'Sekuru', ids: ['b78-kuitachii', 'b76-unoonachii', 'b77-yakaitasei', 'x-sekuru'] },
+  { who: 'Gogo', ids: ['l10-wakadiiwo', 'l10-famba', 'b79-unenzara', 'b79-unenyota', 'b72-ndiani', 'x-gogo'] },
+  { who: 'Sekuru', ids: ['b78-kuitachii', 'b76-unoonachii', 'b77-yakaitasei', 'b74-unodachii', 'x-sekuru'] },
 ];
 
 // ---- For grown-ups who are learning. Every Shona word here is already in a phrase or a note above. ----
