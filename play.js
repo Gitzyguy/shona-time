@@ -15,7 +15,8 @@ function wordsBtn() {
   const b = h('button.round.aa', { 'aria-label': 'Show the Shona words', onclick: () => { const c = kid(); c.words = !c.words; set(); saveKid(); } }, 'Aa');
   const set = () => { b.setAttribute('aria-pressed', String(!!kid().words)); document.body.classList.toggle('words', !!kid().words); }; set(); return b;
 }
-const praiseItem = () => readyItems(90)[0];
+// One voice for each finish, taking turns: the parent, Gogo, Sekuru, whoever has recorded.
+let praiseTurn = 0; const praiseItem = () => { const all = [...readyItems(90), ...readyItems(89)]; return all[praiseTurn++ % all.length]; };
 const bigTick = () => h('span.bigtick', { 'aria-hidden': 'true' }, '✓');
 const lockBtn = () => h('button.lock', { onclick: () => askPin(parentHome), 'aria-label': 'Grown-ups' }, '🔒 Grown-ups');
 
@@ -50,21 +51,32 @@ const backTop = (...more) => h('header.top', null, h('button.round', { onclick: 
 
 function homeScreen() {
   document.getElementById('toast').className = '';
-  const c = kid(); if (!c) return whoScreen(); document.body.classList.toggle('grown', !!c.adult); if (c.adult) return adultHome(); c.stars = starsOf(c);
+  const c = kid(); if (!c) return whoScreen(); document.body.classList.toggle('grown', !!c.adult); if (c.adult) return adultHome(); if (!c.look) return lookScreen(); c.stars = starsOf(c);
   const lessons = lessonsFor(c), week = weekDays(), n = week.filter(d => c.days[d]).length;
-  const top = h('header.top', null, h('button.me', { onclick: whoScreen, 'aria-label': `${c.name}. Change player` }, h('span', null, c.avatar), c.name),
+  const top = h('header.top', null, h('button.me', { onclick: whoScreen, 'aria-label': `${c.name}. Change player` }, h('span', null, c.avatar), c.name), h('button.round.mine', { onclick: meScreen, 'aria-label': 'All about me' }, '🎨'),
     h('div.week', { role: 'img', 'aria-label': `${n} practice days this week` }, Array.from({ length: Math.max(5, n) }, (_, i) => h(i < n ? 'span.on' : 'span', null, c.ball))), starPill(c.stars), lockBtn());
   if (justOpened(c)) saveKid(); // once a lesson has opened it stays open
   if (!lessons.length && readySounds().length < 2) return show(top, h('div.empty', null, drawing('gogo'), h('h1', null, 'Not ready yet'), h('p', null, 'Ask your grown-up to record the words.')));
   const tiles = [], done = lessons.filter(l => c.lessons[l.n]), next = nextLesson(c), shut = next && waitingFor(c, next), todo = done.find(l => !c.challenges[l.n]), games = gameTiles(c);
   if (next && !shut) tiles.push(tile(drawing(next.art), `Lesson ${lessonNo(next)}`, () => runLesson(next), '.main', 'l' + next.n));
-  else if (done.length) tiles.push(tile(drawing('friend'), 'Play today', runPractice, '.main', 'p'));
+  else if (done.length) tiles.push(tile(drawing('dkutamba'), 'Play today', runPractice, '.main', 'p'));
   if (todo) tiles.push(tile(icon('🏡'), 'Family challenge', () => challengeScreen(todo), '.gold'));
   if (shut) tiles.push(tile(h('div.icon.shut', null, '🔒'), `Lesson ${lessonNo(next)}`, () => shutScreen(next)));
   if (games.length > 1) tiles.push(tile(icon('🎮'), 'Games', gamesScreen)); else tiles.push(...games);
   if (done.length) tiles.push(tile(icon('📒'), 'Stickers', stickerScreen), done.length > 1 ? tile(icon('📚'), 'Lessons again', () => againScreen(done)) : tile(drawing(done[0].art), `Lesson ${lessonNo(done[0])} again`, () => runLesson(done[0]), '', 'l' + done[0].n));
   show(top, h('div.tiles', null, tiles));
   Family.resting(homeScreen);
+}
+// Asked once, so the child in the pictures is the child who is playing. A grown-up can change it under Children.
+function lookScreen() {
+  const c = kid(), say = () => Sound.english('Which one is you?');
+  show(h('div.who', null, h('h1', null, 'Which one is you?'), h('div.faces', null, LOOKS.map(([k, name]) => h('button.tile.look', { 'aria-label': name, onclick: async () => { c.look = k; await saveKid(); homeScreen(); } }, drawing('look', k)))), h('button.round', { onclick: say, 'aria-label': 'Hear it again' }, '🔊'))); say();
+}
+// The child's own choices, no PIN needed. The name and removing a child stay with the grown-ups.
+function meScreen() {
+  const c = kid(), row = (cls, name, key, list, face) => { const d = h('div.choices' + cls, { role: 'group', 'aria-label': name }), draw = () => d.replaceChildren(...list.map(([v, label]) => h('button', { 'aria-label': label, 'aria-pressed': String(c[key] === v), onclick: () => { c[key] = v; saveKid(); draw(); Sound.chime(); } }, face(v)))); draw(); return d; };
+  show(h('div.session', null, backTop(starPill(starsOf(c))), h('div.stage', null, h('h1', null, 'All about me'),
+    row('.looks', 'Which one is you?', 'look', LOOKS, v => drawing('look', v)), row('', 'My picture', 'avatar', AVATARS.map(a => [a, a]), v => v), row('', 'What moves along the top', 'ball', BALLS.map(b => [b, b]), v => v), h('button.go', { onclick: homeScreen, 'aria-label': 'Done' }, '✓'))));
 }
 function gameTiles(c) {
   const done = lessonsFor(c).filter(l => c.lessons[l.n]), pool = done.flatMap(l => readyItems(l.n)), out = [], next = nextLesson(c);
@@ -127,7 +139,7 @@ function runSession(fresh, key, onFinish) {
   const c = kid(), saved = key && savedPlan(key), steps = saved ? saved.steps : fresh; let i = saved ? saved.i : 0, won = saved ? saved.won : 0, sitting = 0; const missed = new Set(), hadStickers = new Set(stickersOf(c).map(x => x.id));
   // The learner can go back. "top" is the furthest place reached, and is what gets saved. "counted" holds how many
   // answers (m) and stars (s) each step has already given, so doing one again adds nothing.
-  let top = i, now = { m: 0, s: 0 }, was = now, counts = true, visit = 0, leave = () => {}; const counted = new Map(steps.slice(0, i).map(s => [s, { m: 1e9, s: 1e9 }]));
+  let top = i, now = { m: 0, s: 0 }, was = now, counts = true, leave = () => {}; const counted = new Map(steps.slice(0, i).map(s => [s, { m: 1e9, s: 1e9 }]));
   const place = () => { top = Math.max(top, i); if (key) (c.resume = c.resume || {})[key] = { at: today(), i: top, won, steps }; };
   const insert = step => { const at = Math.min(steps.length, i + 3); steps.splice(at, 0, step); if (at < top) top++; };
   const ctx = {
@@ -135,13 +147,11 @@ function runSession(fresh, key, onFinish) {
     again(step) { const k = step.t + step.id; if (!counts || missed.has(k)) return; missed.add(k); insert(step); }, // asked once more a little later
     drop(id) { for (let k = steps.length - 1; k >= i; k--) if (steps[k].id === id && steps[k].t !== 'talk') { steps.splice(k, 1); if (k < top) top--; } }, // the learner knows it already
     // A star for every right answer, saved at once. "passed" means this step need not be repeated.
-    star(text, passed) { cheerWord = null; if (++now.s <= was.s) return; was.s = now.s; won++; if (c.adult) { if (passed) place(); return saveKid(); } c.stars = starsOf(c) + 1; pill.replaceWith(pill = starPill(c.stars)); pill.classList.add('pop'); if (passed) place(); saveKid();
-      cheerWord = won % 3 === 1 ? praiseItem() : null; praise(cheerWord ? cheerWord.shona : text); },
-    // The chime, and for every third star the parent's own praise.
-    async cheer() { if (c.adult) return; const w = cheerWord, v = visit; await Sound.chime(); if (w && live() && v === visit) await Sound.item(w); },
+    star(text, passed) { if (++now.s <= was.s) return; was.s = now.s; won++; if (c.adult) { if (passed) place(); return saveKid(); } c.stars = starsOf(c) + 1; pill.replaceWith(pill = starPill(c.stars)); pill.classList.add('pop'); if (passed) place(); saveKid(); praise(text); },
+    async cheer() { if (!c.adult) await Sound.chime(); }, // the parent's own praise is kept for the finish screen, so it stays special
   };
-  let pill = starPill(starsOf(c)), cheerWord = null;
-  const ball = h('span.ball', null, c.ball), bar = h('div.pitch', { 'aria-hidden': 'true' }, ball, h('span.goal', null, c.ball === '🏀' ? '🗑️' : '🥅'));
+  let pill = starPill(starsOf(c));
+  const ball = h('span.ball' + (FACES_LEFT.includes(c.ball) ? '.turn' : ''), null, c.ball), bar = h('div.pitch', { 'aria-hidden': 'true' }, ball, h('span.goal', null, MOVERS[c.ball] || '🥅'));
   if (c.adult) { bar.className = 'abar'; bar.replaceChildren(h('i')); }
   if (c.ball === '🏀') bar.lastChild.replaceChildren(h('i.hoop'));
   const stage = h('div.stage'), hear = h('button.round', { 'aria-label': 'Hear it again' }, '🔊'), back = h('button.round.back', { 'aria-label': 'Go back one', hidden: true, onclick: () => { if (i < 2 || !live()) return; leave(); i -= 2; const p = document.getElementById('praise'); if (p) p.className = ''; next(); } }, '⬅');
@@ -153,7 +163,7 @@ function runSession(fresh, key, onFinish) {
     if (i >= steps.length) { c.days[today()] = (c.days[today()] || 0) + 1; if (key && c.resume) delete c.resume[key]; if (onFinish) onFinish(c); await saveKid(); return live() && c.adult ? adultDone(won, key) : live() && finishScreen(won, stickersOf(c).filter(x => !hadStickers.has(x.id))); }
     if (i >= top && ++sitting === 6 && !c.days[today()]) c.days[today()] = 1; // five steps done counts as a practice day
     place(); saveKid();
-    const step = steps[i++]; let used = false; if (!counted.has(step)) counted.set(step, { m: 0, s: 0 }); was = counted.get(step); now = { m: 0, s: 0 }; counts = true; visit++; back.hidden = i < 2; leave = () => { used = true; };
+    const step = steps[i++]; let used = false; if (!counted.has(step)) counted.set(step, { m: 0, s: 0 }); was = counted.get(step); now = { m: 0, s: 0 }; counts = true; back.hidden = i < 2; leave = () => { used = true; };
     State.gate = () => { counts = ++now.m > was.m; if (counts) was.m = now.m; return counts; }; const replay = was.s > 0; Sound.stop(); Sound.cancel(); stage.replaceChildren();
     MAKE[step.t](step)(stage, () => { if (used) return; used = true; next(); }, { ...ctx, replay, live: () => live() && !used, hear: f => { hear.onclick = f; } });
   };
@@ -258,24 +268,29 @@ function challengeScreen(l) {
     h('div.stage', null, h('h1', null, '🏡 Family challenge'), h('p.cap', null, 'Did you do it? Tick the box.'), h('div.needs', null, rows), challengeWords(l)))); say();
 }
 
-// ---- Stickers: two for finishing a lesson, one more for its challenge. They stick where the child puts them. ----
-const stickersOf = c => LESSONS.flatMap(l => l.stickers.map((e, k) => ({ id: `${l.n}-${k}`, e, has: k < 2 ? c.lessons[l.n] : c.challenges[l.n] }))).filter(x => x.has);
+// ---- Stickers: for finishing a lesson, and one more for its challenge. Each stands for a phrase in the lesson, heard on a tap. ----
+const stickersOf = c => LESSONS.flatMap(l => l.stickers.map(([e, word], k) => ({ id: `${l.n}-${k}`, e, word, has: k !== 2 ? c.lessons[l.n] : c.challenges[l.n] }))).filter(x => x.has);
+const stickerPic = x => { const s = h('span.stk'); if (ART.isSticker(x.e)) s.innerHTML = ART.sticker(x.e, look()); else s.textContent = x.e; return s; }; // fixed drawings only
+const stickerName = x => { const i = State.items.find(i => i.id === x.word); return i ? i.english : 'sticker'; };
+const BOOKS = [['book', 'Home'], ['bookPitch', 'Football pitch'], ['bookSea', 'Under the sea'], ['bookSpace', 'On the moon'], ['bookWild', 'The wild'], ['bookRoom', 'Bedroom']];
 function stickerScreen() {
-  const c = kid(), pic = drawing('book'), page = h('div.book', null, pic), tray = h('div.tray'); let picked = null; c.stick = c.stick || {};
+  const c = kid(), scene = () => BOOKS.some(b => b[0] === c.book) ? c.book : 'book', places = h('div.places'); let pic = drawing(scene()); const hear = x => { const i = readyId(x.word); if (i) Sound.item(i); };
+  const choose = () => places.replaceChildren(...BOOKS.map(([k, name]) => h('button.place', { 'aria-label': 'Picture: ' + name, 'aria-pressed': String(k === scene()), onclick: () => { c.book = k; pic = drawing(k); saveKid(); choose(); draw(); } }, drawing(k))));
+  const page = h('div.book', null, pic), tray = h('div.tray'); let picked = null; c.stick = c.stick || {};
   const putBack = id => { delete c.stick[id]; picked = null; saveKid(); draw(); };
   const draw = () => {
     const mine = stickersOf(c), out = mine.filter(x => c.stick[x.id]), left = mine.filter(x => !c.stick[x.id]);
-    page.replaceChildren(pic, ...out.map(x => { const [px, py] = c.stick[x.id], b = h('button.stuck' + (x.id === picked ? '.picked' : ''), { style: `left:${px * 100}%;top:${py * 100}%`, 'aria-label': 'Sticker ' + x.e }, x.e); drag(b, x); return b; }));
+    page.replaceChildren(pic, ...out.map(x => { const [px, py] = c.stick[x.id], b = h('button.stuck' + (x.id === picked ? '.picked' : ''), { style: `left:${px * 100}%;top:${py * 100}%`, 'aria-label': 'Sticker: ' + stickerName(x) }, stickerPic(x)); drag(b, x); return b; }));
     const pick = out.find(x => x.id === picked);
-    tray.replaceChildren(...(pick ? [h('button.putback', { onclick: () => putBack(pick.id) }, h('span', null, pick.e), ' ⬇ Put it back')] : []), ...(left.length ? left.map(x => h('button.peel', { 'aria-label': 'Put on sticker ' + x.e, onclick: () => { c.stick[x.id] = [.3 + Math.random() * .4, .4 + Math.random() * .3]; saveKid(); draw(); } }, x.e)) : [h('p.cap', null, pick ? '' : mine.length ? 'Drag a sticker to move it. Drag it down here to put it back. Finish a lesson or a challenge to win more.' : 'Finish a lesson to win stickers.')]));
+    tray.replaceChildren(...(pick ? [h('button.putback', { onclick: () => putBack(pick.id) }, stickerPic(pick), ' ⬇ Put it back')] : []), ...(left.length ? left.map(x => h('button.peel', { 'aria-label': 'Put on sticker: ' + stickerName(x), onclick: () => { hear(x); c.stick[x.id] = [.3 + Math.random() * .4, .4 + Math.random() * .3]; saveKid(); draw(); } }, stickerPic(x))) : [h('p.cap', null, pick ? '' : mine.length ? 'Tap a sticker to hear it. Drag it to move it. Drag it down here to put it back. Finish a lesson or a challenge to win more.' : 'Finish a lesson to win stickers.')]));
   };
   function drag(b, x) {
-    b.onclick = e => { if (!e.detail) { picked = picked === x.id ? null : x.id; draw(); } }; // from a keyboard
+    b.onclick = e => { if (!e.detail) { hear(x); picked = picked === x.id ? null : x.id; draw(); } }; // from a keyboard
     b.onpointerdown = e => { const from = [e.clientX, e.clientY], home = c.stick[x.id]; let moved = false, out = false; e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch {} const r = page.getBoundingClientRect(); b.classList.add('held');
       b.onpointermove = m => { if (!moved && Math.hypot(m.clientX - from[0], m.clientY - from[1]) < 8) return; moved = true; out = m.clientY > r.bottom; tray.classList.toggle('drop', out); b.classList.toggle('off', out); c.stick[x.id] = [Math.max(.03, Math.min(.97, (m.clientX - r.left) / r.width)), Math.max(.05, Math.min(.95, (m.clientY - r.top) / r.height))]; b.style.left = c.stick[x.id][0] * 100 + '%'; b.style.top = c.stick[x.id][1] * 100 + '%'; };
-      b.onpointerup = b.onpointercancel = () => { b.onpointermove = b.onpointerup = b.onpointercancel = null; b.classList.remove('held'); tray.classList.remove('drop'); if (out) return putBack(x.id); picked = moved || picked === x.id ? null : x.id; if (!moved) c.stick[x.id] = home; saveKid(); draw(); }; };
+      b.onpointerup = b.onpointercancel = () => { b.onpointermove = b.onpointerup = b.onpointercancel = null; b.classList.remove('held'); tray.classList.remove('drop'); if (out) return putBack(x.id); picked = moved || picked === x.id ? null : x.id; if (!moved) { c.stick[x.id] = home; hear(x); } saveKid(); draw(); }; };
   }
-  draw(); show(h('div.session', null, backTop(starPill(starsOf(c))), h('div.stage', null, h('h1', null, 'My stickers'), page, tray)));
+  choose(); draw(); show(h('div.session', null, backTop(starPill(starsOf(c))), h('div.stage', null, h('h1', null, 'My stickers'), places, page, tray)));
 }
 
 // ---- Picture hunt: hear a word, find it in one big picture ----
@@ -459,6 +474,6 @@ function runPractice() {
   runSession(steps, 'p');
 }
 function finishScreen(won, got = []) {
-  const c = kid(), bits = Array.from({ length: 24 }, (_, i) => h('i', { style: `left:${Math.random() * 100}%;animation-delay:${Math.random() * 1.5}s` }, [c.ball, '⭐', c.avatar][i % 3]));
-  show(h('div.confetti', { 'aria-hidden': 'true' }, bits), h('div.finish', null, h('div.icon', null, c.avatar), h('h1', null, praiseItem() ? praiseItem().shona : 'Well done!'), won ? h('p.won', null, `You won ${won} ${won === 1 ? 'star' : 'stars'}!`) : null, won ? h('div.starrow', { 'aria-hidden': 'true' }, '⭐'.repeat(Math.min(won, 20))) : null, got.length ? h('button.gotit', { onclick: stickerScreen, 'aria-label': 'New stickers' }, got.map(g => h('span', null, g.e)), h('b', null, got.length > 1 ? 'New stickers!' : 'New sticker!')) : null, h('button.go', { onclick: homeScreen, 'aria-label': 'Home' }, '🏠'))); praiseItem() ? Sound.item(praiseItem()) : Sound.english('Well done!');
+  const c = kid(), said = praiseItem(), from = said && { 'x-gogo': 'gogoWave', 'x-sekuru': 'sekuruWave' }[said.id], bits = Array.from({ length: 24 }, (_, i) => h('i', { style: `left:${Math.random() * 100}%;animation-delay:${Math.random() * 1.5}s` }, [c.ball, '⭐', c.avatar][i % 3]));
+  show(h('div.confetti', { 'aria-hidden': 'true' }, bits), h('div.finish', null, from ? h('div.icon.from', null, stickerPic({ e: from })) : h('div.icon', null, c.avatar), h('h1', null, said ? said.shona : 'Well done!'), won ? h('p.won', null, `You won ${won} ${won === 1 ? 'star' : 'stars'}!`) : null, won ? h('div.starrow', { 'aria-hidden': 'true' }, '⭐'.repeat(Math.min(won, 20))) : null, got.length ? h('button.gotit', { onclick: stickerScreen, 'aria-label': 'New stickers' }, got.map(stickerPic), h('b', null, got.length > 1 ? 'New stickers!' : 'New sticker!')) : null, h('button.go', { onclick: homeScreen, 'aria-label': 'Home' }, '🏠'))); said ? Sound.item(said) : Sound.english('Well done!');
 }

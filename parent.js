@@ -1,5 +1,7 @@
 'use strict';
-const AVATARS = ['🐶', '🦁', '🐘', '🦒', '🦓', '🐆', '🐒', '🦉', '🐢', '🎨', '🦋'], BALLS = ['⚽', '🏀'], GROWN = ['🌻', '🌺', '🦋', '🌍', '📖', '🎧', '☕', '🌙'];
+const AVATARS = ['🐶', '🦁', '🐘', '🦒', '🦓', '🐆', '🐒', '🦉', '🐢', '🎨', '🦋'], // What rolls along the top of a lesson, and where it is going.
+  MOVERS = { '⚽': '🥅', '🏀': '🥅', '🏈': '🏆', '🎾': '🏆', '🏐': '🏆', '⚾': '🧢', '🏊': '🏁', '🚲': '🏁', '🏎️': '🏁', '🚀': '🌙', '🐝': '🌻', '🦋': '🌸', '🐇': '🥕', '🐒': '🍌', '🦄': '🌈', '🧁': '🎂' }, BALLS = Object.keys(MOVERS), FACES_LEFT = ['🏊', '🚲', '🏎️', '🐝', '🐇', '🐒', '🦄'],
+  LOOKS = [['boy', 'The boy, number 34'], ['girl', 'The girl, number 5']], GROWN = ['🌻', '🌺', '🦋', '🌍', '📖', '🎧', '☕', '🌙'];
 let tab = 'words';
 function askPin(then) {
   if (!State.cfg.pin) return setPin(then);
@@ -65,7 +67,7 @@ function wordsTab() {
   const said = VOICES.flatMap(v => v.ids).map(itemById).filter(Boolean);
   if (said.length) out.push(fold('voices', 'part', [h('h2', null, 'Lines for Gogo and Sekuru'), count(`${said.filter(i => i.hasAudio).length} of ${said.length} recorded`)], h('p', null, 'Ask each of them for one voice note: their lines in this order, with a pause after each one. Save it on this device, then load it here.'),
     VOICES.map(v => { const its = v.ids.map(itemById).filter(Boolean); return its.length ? h('div.voicelist', null, h('h3', null, v.who), h('ol.lines', null, its.map(lineRow)), h('div.row.left', null, h('button.btn', { onclick: () => batchScreen(`${v.who}'s lines`, its.map(i => i.id)) }, `🎙️ Load or record ${v.who}'s lines`))) : null; })));
-  for (const l of [SOUNDS, PRAISE]) { const all = mainOf(l), ok = all.filter(isReady).length; out.push(fold(l.n, 'part', [h('h2', null, l.title), ok === all.length ? count('✓ ready', true) : count(`${ok} of ${all.length} ready`)], h('div.row.left', null, recBtns(all, l.title), tickBtn(all)), h('div.list', null, all.map(wordRow)))); }
+  for (const l of [SOUNDS, PRAISE, ELDER_PRAISE]) { const all = mainOf(l), ok = all.filter(isReady).length; out.push(fold(l.n, 'part', [h('h2', null, l.title), ok === all.length ? count('✓ ready', true) : count(`${ok} of ${all.length} ready`)], h('div.row.left', null, recBtns(all, l.title), tickBtn(all)), h('div.list', null, all.map(wordRow)))); }
   return h('section', null, out);
 }
 function wordRow(it) {
@@ -124,14 +126,16 @@ function recordSheet(id, after, count, keep) {
   const it = itemById(id); let blob = null, url = null, state = 'idle', moving = false;
   const alive = () => document.contains(big);
   const big = h('button.mic', { 'aria-label': 'Record', onclick: () => state === 'rec' ? finish() : state === 'idle' ? begin() : 0 }, '🎤'), msg = h('p', { role: 'status' }, 'Tap to record. Tap again to stop.');
-  const play = h('button.btn', { disabled: true, onclick: () => state === 'idle' && Sound.playUrl(url) }, '▶ Play'), use = h('button.btn.primary', { disabled: true, onclick: async () => {
+  const play = h('button.btn', { disabled: true, onclick: () => state === 'idle' && Sound.playUrl(url) }, '▶ Play'), lift = h('button.btn', { disabled: !it.hasAudio, onclick: liftIt }, '🔊 Make the start louder'), use = h('button.btn.primary', { disabled: true, onclick: async () => {
     if (state !== 'idle') return; use.disabled = true; if (keep) { moving = true; closeSheet(); return keep(blob); } const r = await guard(() => Store.setMedia(itemById(id), 'a', blob)); if (r) { moving = true; closeSheet(); after(); } else use.disabled = false; } }, 'Use this');
-  const set = s => { state = s; big.classList.toggle('rec', s === 'rec'); big.textContent = s === 'rec' ? '⏹' : s === 'wait' ? '…' : '🎤'; big.setAttribute('aria-label', s === 'rec' ? 'Stop' : 'Record'); play.disabled = use.disabled = !blob || s !== 'idle'; };
+  const set = s => { state = s; big.classList.toggle('rec', s === 'rec'); big.textContent = s === 'rec' ? '⏹' : s === 'wait' ? '…' : '🎤'; big.setAttribute('aria-label', s === 'rec' ? 'Stop' : 'Record'); play.disabled = use.disabled = !blob || s !== 'idle'; lift.disabled = s !== 'idle' || !(blob || it.hasAudio); };
   const file = chooser(AUDIO, async x => { if (!alive() || state !== 'idle') return; set('wait'); msg.textContent = 'Opening…'; try { const b = await Sound.fromFile(x); if (alive()) take(b); } catch (e) { if (alive()) { set('idle'); msg.textContent = e.message === 'silent' ? 'That file sounds empty.' : micMessage(e); } } });
   function take(b) { blob = b; if (url) URL.revokeObjectURL(url); url = URL.createObjectURL(b); set('idle'); msg.textContent = 'Happy with it? If not, just record again.'; Sound.playUrl(url); }
+  // For a recording that fades in. Works on the new one, or on the one already saved. Nothing is saved until "Use this".
+  async function liftIt() { if (state !== 'idle') return; set('wait'); try { const r = await Sound.lift(blob || await Store.blob('a:' + id)); if (!alive()) return; if (r) { take(r); msg.textContent = 'The start is louder now. Tap "Use this" to keep it.'; } else { set('idle'); msg.textContent = 'The start is already as loud as the rest.'; } } catch (e) { if (alive()) { set('idle'); msg.textContent = 'That did not work. Please record it again.'; } } }
   async function begin() { set('wait'); try { await Sound.start(15000, finish); if (!alive()) return; set('rec'); msg.textContent = 'Recording…'; } catch (e) { if (alive()) { set('idle'); msg.textContent = micMessage(e); } } }
   async function finish() { if (state !== 'rec') return; set('wait'); try { const b = await Sound.finishRec(); if (!b || !alive()) return; take(b); } catch (e) { if (alive()) { set('idle'); msg.textContent = micMessage(e); } } }
-  sheet((count ? count + ': ' : '') + 'Record your voice', [h('p.shona', { lang: 'sn' }, it.shona), h('p', null, it.english), it.when && h('small', null, it.when), noteOf(it), big, msg, h('div.row', null, play, use), file.input, h('div.row', null, h('button.btn', { onclick: () => state === 'idle' && file.open() }, '📁 Upload audio'), count && h('button.btn', { onclick: () => { moving = true; closeSheet(); after(); } }, 'Skip'), h('button.btn', { onclick: () => { closeSheet(); } }, 'Close'))],
+  sheet((count ? count + ': ' : '') + 'Record your voice', [h('p.shona', { lang: 'sn' }, it.shona), h('p', null, it.english), it.when && h('small', null, it.when), noteOf(it), big, msg, h('div.row', null, play, use), h('div.row', null, lift), file.input, h('div.row', null, h('button.btn', { onclick: () => state === 'idle' && file.open() }, '📁 Upload audio'), count && h('button.btn', { onclick: () => { moving = true; closeSheet(); after(); } }, 'Skip'), h('button.btn', { onclick: () => { closeSheet(); } }, 'Close'))],
     () => { Sound.stop(); Sound.cancel(); if (url) URL.revokeObjectURL(url); if (count && !moving) setTimeout(refresh); });
 }
 function editScreen(id) {
@@ -176,9 +180,10 @@ function nextLine(c) {
 function childSheet(c, adult = !!(c && c.adult)) {
   const name = h('input', { type: 'text', maxlength: 30, value: c ? c.name : '', autocomplete: 'off' }); const faces = adult ? GROWN : AVATARS; let av = c ? c.avatar : faces[State.children.length % faces.length], ball = c ? c.ball : BALLS[State.children.length % 2];
   const pick = (list, get, set) => { const row = h('div.row.pick'); const draw = () => row.replaceChildren(...list.map(a => h('button', { 'aria-pressed': String(a === get()), onclick: () => { set(a); draw(); } }, a))); draw(); return row; };
-  sheet(adult ? (c ? 'Edit grown-up' : 'Add a grown-up') : c ? 'Edit child' : 'Add a child', [h('label.field', null, 'Name or initials', name, h('small', null, 'Stays on this device.')), pick(faces, () => av, v => av = v), !adult && pick(BALLS, () => ball, v => ball = v),
+  let face = (c && c.look) || ''; const looks = h('div.row.pick.looks'), drawLooks = () => looks.replaceChildren(...LOOKS.map(([k, t]) => h('button', { 'aria-label': t, 'aria-pressed': String(k === face), onclick: () => { face = k; drawLooks(); } }, drawing('look', k)))); drawLooks();
+  sheet(adult ? (c ? 'Edit grown-up' : 'Add a grown-up') : c ? 'Edit child' : 'Add a child', [h('label.field', null, 'Name or initials', name, h('small', null, 'Stays on this device.')), pick(faces, () => av, v => av = v), !adult && h('p', null, h('b', null, 'What moves along the top')), !adult && pick(BALLS, () => ball, v => ball = v), !adult && h('p', null, h('b', null, 'Which child is in the pictures')), !adult && looks,
     h('div.row', null, c && h('button.btn.danger', { onclick: () => confirmSheet(`Remove ${c.name}?`, 'This deletes their progress from this device.', 'Remove', async () => { await Store.deleteChild(c.id); refresh(); }) }, 'Remove'), h('button.btn', { onclick: () => closeSheet() }, 'Cancel'),
-      h('button.btn.primary', { onclick: () => { const n = name.value.trim(); if (!n) return toast('Please type a name or initials.'); guard(async () => { await Store.saveChild(c ? { ...c, name: n, avatar: av, ball } : { id: 'c-' + Date.now().toString(36), name: n, avatar: av, ball, prog: {}, days: {}, lessons: {}, challenges: {}, ...(adult ? { adult: true } : {}) }); refresh(); }); } }, 'Save'))]);
+      h('button.btn.primary', { onclick: () => { const n = name.value.trim(); if (!n) return toast('Please type a name or initials.'); guard(async () => { await Store.saveChild(c ? { ...c, name: n, avatar: av, ball, ...(face ? { look: face } : {}) } : { id: 'c-' + Date.now().toString(36), name: n, avatar: av, ball, prog: {}, days: {}, lessons: {}, challenges: {}, ...(face ? { look: face } : {}), ...(adult ? { adult: true } : {}) }); refresh(); }); } }, 'Save'))]);
 }
 
 // ---- A folder picked once (Chrome only, iPads do not offer it). The browser keeps it in cfg, so it never goes into a backup file. ----

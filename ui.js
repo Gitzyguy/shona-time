@@ -6,7 +6,8 @@ function h(sel, props, ...kids) {
   for (const [k, v] of Object.entries(props || {})) { if (v == null || v === false) continue; if (k.startsWith('on')) el[k] = v; else if (k === 'value' || k === 'checked' || k === 'disabled') el[k] = v; else el.setAttribute(k, v === true ? '' : v); }
   el.append(...kids.flat().filter(k => k != null && k !== false)); return el;
 }
-const drawing = name => { const d = h('div.art'); d.innerHTML = ART.svg(name); return d; }; // fixed drawings only
+const look = () => { const c = State.children.find(x => x.id === State.childId); return c && c.look; }; // which child the pictures show
+const drawing = (name, who = look()) => { const d = h('div.art'); d.innerHTML = ART.svg(name, who); return d; }; // fixed drawings only
 function picture(it) {
   if (it.role === 'sound') return h('div.art.letter', { role: 'img', 'aria-label': it.shona }, it.shona);
   if (it.hasPhoto) { const img = h('img', { alt: it.english }), d = h('div.art', null, img); Store.url('p:' + it.id).then(u => { if (u) img.src = u; }); return d; }

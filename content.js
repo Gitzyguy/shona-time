@@ -8,34 +8,35 @@
 // challenge: things to say or do away from the screen, ticked off afterwards. The text is read aloud in
 // an English voice, so it must never contain a Shona word.
 // apart: phrases taken apart and rebuilt inside the lesson. The rest are built in the Build it game.
+// stickers: a picture and the phrase it stands for, which is heard when the sticker is tapped. The third is for the challenge.
 const LESSONS = [
-  { n: 1, title: 'Hello and thank you', art: 'mhoro', stickers: ['👋', '💧', '👏'],
+  { n: 1, title: 'Hello and thank you', art: 'mhoro', stickers: [['hello', 'l1-mhoro'], ['water', 'l1-mvura'], ['clap', 'l1-maita']],
     challenge: { steps: [['🥤', 'At dinner, ask for water in Shona.'], ['👏', 'Say thank you in Shona and clap.']], items: ['l1-mvura', 'l1-maita'] } },
-  { n: 2, title: 'Family', art: 'family', stickers: ['👵🏾', '👴🏾', '❤️'], apart: ['l2-amai', 'l2-hanzvadzi'],
+  { n: 2, title: 'Family', art: 'family', stickers: [['gogo', 'l2-gogo'], ['sekuru', 'l2-sekuru'], ['amai', 'l2-amai'], ['baba', 'l2-baba']], apart: ['l2-amai', 'l2-hanzvadzi'],
     challenge: { steps: [['👉', 'Point to someone in your family. Say who they are in Shona.'], ['🤗', 'Hug someone in your family and say who they are in Shona.']], items: ['l2-amai', 'l2-baba'] } },
-  { n: 11, title: 'Yes, no and good morning', art: 'mangwanani', stickers: ['🌞', '🌙', '👍'],
+  { n: 11, title: 'Yes, no and good morning', art: 'mangwanani', stickers: [['🌞', 'l11-mangwanani'], ['🌙', 'l11-manheru'], ['👍', 'l11-hongu']],
     challenge: { steps: [['🌞', 'Greet someone in Shona in the morning, the afternoon or the evening.'], ['👍', 'Ask someone to ask you a question. Say yes or no in Shona.']], items: ['l11-mangwanani', 'l11-hongu'] } },
-  { n: 12, title: 'Names, goodbye and sorry', art: 'sarai', stickers: ['🏡', '🚲', '🌻'], apart: ['l12-sarai'],
+  { n: 12, title: 'Names, goodbye and sorry', art: 'sarai', stickers: [['badge', 'l12-zitarangu'], ['pal', 'l12-sara'], ['💐', 'l12-urombo']], apart: ['l12-sarai'],
     challenge: { steps: [['🙋', 'Tell someone your name in Shona.'], ['👋', 'When someone is staying and you are leaving, say goodbye in Shona.']], items: ['l12-zitarangu', 'l12-sarai'] } },
-  { n: 4, title: 'Food and drink', art: 'asksadza', stickers: ['🍞', '🥛', '🍎'], apart: ['l4-sadza', 'l4-mukaka'],
+  { n: 4, title: 'Food and drink', art: 'asksadza', stickers: [['sadza', 'l4-sadza'], ['mukaka', 'l4-mukaka'], ['🍞', 'l4-chingwa'], ['🍖', 'l4-nyama'], ['🥬', 'l4-muriwo']], apart: ['l4-sadza', 'l4-mukaka'],
     challenge: { steps: [['🍽️', 'At a meal, ask for some food in Shona.'], ['👏', 'Thank the person who cooked. Remember to clap.']], items: ['l4-sadza', 'l1-maita'] } },
-  { n: 14, title: 'Keep talking', art: 'kchinonzii', stickers: ['💬', '🔎', '💛'], apart: ['l14-chinonzii'],
+  { n: 14, title: 'Keep talking', art: 'kchinonzii', stickers: [['gadget', 'l14-chinonzii'], ['👂', 'l14-tauraizve'], ['❤️', 'l14-ndinokudai']], apart: ['l14-chinonzii'],
     challenge: { steps: [['🔎', 'Point to something and ask what it is called in Shona. Say the new word back.'], ['💛', 'Tell someone in your family that you love them, in Shona.']], items: ['l14-chinonzii', 'l14-ndinokudai'] } },
-  { n: 9, title: 'How I feel', art: 'ndinofara', stickers: ['😀', '💤', '🎉'], apart: ['l9-nzara', 'l9-nyota'],
+  { n: 9, title: 'How I feel', art: 'ndinofara', stickers: [['😀', 'l9-ndinofara'], ['😴', 'l9-ndaneta'], ['😢', 'l9-ndasuwa']], apart: ['l9-nzara', 'l9-nyota'],
     challenge: { steps: [['😀', 'Tell someone how you feel in Shona.'], ['💧', 'Next time you are hungry or thirsty, say so in Shona.']], items: ['l9-ndinofara', 'l9-nyota'] } },
-  { n: 8, title: 'What I am doing', art: 'dkutamba', stickers: ['🏃', '📖', '🛝'], apart: ['l8-kudya', 'l8-kutamba'],
+  { n: 8, title: 'What I am doing', art: 'dkutamba', stickers: [['⚽', 'l8-kutamba'], ['📖', 'l8-kuverenga'], ['🖍️', 'l8-kudhirowa'], ['🛏️', 'l8-kurara']], apart: ['l8-kudya', 'l8-kutamba'],
     challenge: { steps: [['🎭', 'Act out three things. Say what you are doing in Shona.'], ['⚽', 'Go and play outside. Tell someone in Shona that you are playing.']], items: ['l8-kutamba', 'l8-kumhanya'] } },
-  { n: 10, title: 'Talking with Gogo', art: 'gmakadii', stickers: ['📞', '💐', '⭐'],
+  { n: 10, title: 'Talking with Gogo', art: 'gmakadii', stickers: [['gogoWave', 'l10-famba'], ['👋', 'l10-sarai'], ['💐', 'l10-ndafara']],
     challenge: { steps: [['📞', 'Visit or call a grandparent or another grown-up. Greet them and ask how they are in Shona.'], ['👋', 'Before you go, say goodbye to them in Shona.']], items: ['l10-makadii', 'l10-sarai'] } },
-  { n: 3, title: 'Numbers 1 to 5', art: 'n3', stickers: ['⚽', '🥅', '🥇'],
+  { n: 3, title: 'Numbers 1 to 5', art: 'n3', stickers: [['shirt1', 'l3-1'], ['shirt2', 'l3-2'], ['shirt3', 'l3-3'], ['shirt4', 'l3-4'], ['shirt5', 'l3-5']],
     challenge: { steps: [['⚽', 'Kick or bounce a ball five times. Count in Shona.'], ['🖐', 'Count the fingers on one hand in Shona.']], items: ['l3-1', 'l3-5'] } },
-  { n: 13, title: 'Numbers 6 to 10', art: 'n10', stickers: ['🏀', '🏆', '🎈'],
+  { n: 13, title: 'Numbers 6 to 10', art: 'n10', stickers: [['shirt6', 'l13-6'], ['shirt7', 'l13-7'], ['shirt8', 'l13-8'], ['shirt9', 'l13-9'], ['shirt10', 'l13-10']],
     challenge: { steps: [['🏀', 'Bounce a ball ten times. Count all the way in Shona.'], ['🥄', 'Count seven spoons for someone in Shona.']], items: ['l13-6', 'l13-10'] } },
-  { n: 6, title: 'Animals', art: 'eimbwa', stickers: ['🐕', '🐘', '🦁'], apart: ['l6-imbwa', 'l6-nzou'],
+  { n: 6, title: 'Animals', art: 'eimbwa', stickers: [['🐕', 'l6-imbwa'], ['🐘', 'l6-nzou'], ['🦁', 'l6-shumba'], ['🐈', 'l6-katsi'], ['🐄', 'l6-mombe'], ['🐓', 'l6-huku']], apart: ['l6-imbwa', 'l6-nzou'],
     challenge: { steps: [['🔎', 'Find an animal outside or in a book. Say what you see in Shona.'], ['🎭', 'Act like an animal. When they guess it, say its name in Shona.']], items: ['l6-imbwa', 'l6-huku'] } },
-  { n: 5, title: 'My body', art: 'tmusoro', stickers: ['👟', '🎩', '🕶️'], apart: ['l5-musoro', 'l5-gumbo'],
+  { n: 5, title: 'My body', art: 'tmusoro', stickers: [['👃', 'l5-mhuno'], ['👂', 'l5-nzeve'], ['👄', 'l5-muromo'], ['🦵', 'l5-gumbo']], apart: ['l5-musoro', 'l5-gumbo'],
     challenge: { steps: [['☝️', 'Be the leader. Tell someone in Shona what to touch.'], ['🔄', 'Swap over. Listen, and touch what they say.']], items: ['l5-musoro', 'l5-mhuno'] } },
-  { n: 7, title: 'Colours', art: 'ctsvuku', stickers: ['🚗', '🌈', '🎨'], apart: ['l7-tsvuku', 'l7-yegirini'],
+  { n: 7, title: 'Colours', art: 'ctsvuku', stickers: [['cartsvuku', 'l7-tsvuku'], ['caryebhuruu', 'l7-yebhuruu'], ['caryegirini', 'l7-yegirini'], ['carnhema', 'l7-nhema'], ['carchena', 'l7-chena']], apart: ['l7-tsvuku', 'l7-yegirini'],
     challenge: { steps: [['🚗', 'Spot a red, black or white car. Say it in Shona.'], ['🖍️', 'Draw a car. Say what colour it is in Shona.']], items: ['l7-tsvuku', 'l7-nhema'] } },
 ];
 // The vowel sounds sit beside the lessons as group 0. Each vowel has two items:
@@ -43,6 +44,8 @@ const LESSONS = [
 const SOUNDS = { n: 0, title: 'Sounds: a e i o u' };
 // Praise is not taught or tested: it plays in the parent's voice after right answers.
 const PRAISE = { n: 90, title: 'Praise' };
+// The same from the grandparents. A group of its own, because a device only adds draft words for groups it has not had.
+const ELDER_PRAISE = { n: 89, title: 'Praise from Gogo and Sekuru' };
 // Build it: phrases the child already knows, taken apart and put back together.
 // The whole phrase is the lesson's own item. Each lesson's pieces
 // need a group of their own (90 + lesson), because a device only adds draft words for groups it has not had.
@@ -80,41 +83,41 @@ const TALK = [
   T(2, 'sekuru', 'Someone asks who this is. Tell them.', 'b72-ndiani', 'l2-sekuru', 'l2-amai', 'l2-hanzvadzi'),
   T(2, 'baba', 'Someone asks who this is. Tell them.', 'b72-ndiani', 'l2-baba', 'l2-gogo', 'l2-sekuru'),
   T(11, 'mangwanani', 'You just woke up. Greet your family.', '', 'l11-mangwanani', 'l11-manheru', 'l11-aiwa'),
-  T(11, 'friend', 'Your friend asks if you want to play. You do!', '', 'l11-hongu', 'l11-aiwa', 'l11-manheru'),
-  T(11, 'sadza', 'You are full. Someone asks if you want more food.', '', 'l11-aiwa', 'l11-hongu', 'l11-masikati'),
+  T(11, 'kplay', 'Your friend asks if you want to play. You do!', '', 'l11-hongu', 'l11-aiwa', 'l11-manheru'),
+  T(11, 'kndaguta', 'You are full. Someone asks if you want more food.', '', 'l11-aiwa', 'l11-hongu', 'l11-masikati'),
   T(11, 'manheru', 'It is getting dark. Greet your neighbour.', '', 'l11-manheru', 'l11-mangwanani', 'l11-hongu'),
   T(12, 'friend', 'A new friend asks your name. What do you say?', 'l12-zitarako', 'l12-zitarangu', 'l12-urombo', 'l12-sara'),
-  T(12, 'friend', 'You bumped into your friend by accident.', '', 'l12-urombo', 'l12-zitarangu', 'l12-sarai'),
+  T(12, 'urombo', 'You bumped into your friend by accident.', '', 'l12-urombo', 'l12-zitarangu', 'l12-sarai'),
   T(12, 'pamusoroi', 'Grown-ups are in the way. Get past politely.', '', 'l12-pamusoroi', 'l12-zitarako', 'l12-sara'),
   T(12, 'sekuru', 'You are going home. Sekuru is staying.', '', 'l12-sarai', 'l12-zitarako', 'l12-urombo'),
   T(4, 'sadza', 'Someone asks what you want. You want this.', 'b74-unodachii', 'l4-sadza', 'l4-mukaka', 'l4-chingwa'),
   T(4, 'mukaka', 'Someone asks what you want. You want this.', 'b74-unodachii', 'l4-mukaka', 'l4-nyama', 'l4-muriwo'),
   T(4, 'chingwa', 'Someone asks what you want. You want this.', 'b74-unodachii', 'l4-chingwa', 'l4-sadza', 'l4-mukaka'),
-  T(9, 'nzara', 'Someone asks if you are hungry. You are!', 'b79-unenzara', 'l9-nzara', 'l9-nyota', 'l9-ndaneta'),
-  T(9, 'nyota', 'Someone asks if you are thirsty. You are!', 'b79-unenyota', 'l9-nyota', 'l9-nzara', 'l9-ndinofara'),
-  T(9, 'kkurara', 'You played football all day. How do you feel?', '', 'l9-ndaneta', 'l9-nyota', 'l9-ndasuwa'),
-  T(8, 'kkutamba', 'Someone asks what you are doing.', 'b78-kuitachii', 'l8-kutamba', 'l8-kuverenga', 'l8-kudya'),
-  T(8, 'kkudhirowa', 'Someone asks what you are doing.', 'b78-kuitachii', 'l8-kudhirowa', 'l8-kumhanya', 'l8-kurara'),
-  T(8, 'kkuverenga', 'Someone asks what you are doing.', 'b78-kuitachii', 'l8-kuverenga', 'l8-kutamba', 'l8-kudhirowa'),
+  T(9, 'fnzara', 'Someone asks if you are hungry. You are!', 'b79-unenzara', 'l9-nzara', 'l9-nyota', 'l9-ndaneta'),
+  T(9, 'fnyota', 'Someone asks if you are thirsty. You are!', 'b79-unenyota', 'l9-nyota', 'l9-nzara', 'l9-ndinofara'),
+  T(9, 'ndaneta', 'You played football all day. How do you feel?', '', 'l9-ndaneta', 'l9-nyota', 'l9-ndasuwa'),
+  T(8, 'dkutamba', 'Someone asks what you are doing.', 'b78-kuitachii', 'l8-kutamba', 'l8-kuverenga', 'l8-kudya'),
+  T(8, 'dkudhirowa', 'Someone asks what you are doing.', 'b78-kuitachii', 'l8-kudhirowa', 'l8-kumhanya', 'l8-kurara'),
+  T(8, 'dkuverenga', 'Someone asks what you are doing.', 'b78-kuitachii', 'l8-kuverenga', 'l8-kutamba', 'l8-kudhirowa'),
   T(10, 'gogo', 'You see Gogo. Ask how she is.', '', 'l10-makadii', 'l10-sarai', 'l10-ndafara'),
   T(10, 'gogo', 'Listen to Gogo. What do you say back?', 'l10-wakadiiwo', 'l10-ndiripo', 'l10-makadii', 'l10-sarai'),
   T(10, 'gndafara', 'Tell Gogo you are happy to see her.', '', 'l10-ndafara', 'l10-sarai', 'l10-ndiripo'),
-  T(10, 'imba', 'It is time to go home. Say goodbye to Gogo.', '', 'l10-sarai', 'l10-makadii', 'l10-ndiripo'),
+  T(10, 'gsarai', 'It is time to go home. Say goodbye to Gogo.', '', 'l10-sarai', 'l10-makadii', 'l10-ndiripo'),
   T(6, 'imbwa', 'Someone asks what you see.', 'b76-unoonachii', 'l6-imbwa', 'l6-katsi', 'l6-huku'),
   T(6, 'nzou', 'Someone asks what you see.', 'b76-unoonachii', 'l6-nzou', 'l6-mombe', 'l6-shumba'),
-  T(7, 'ctsvuku', 'Someone asks what the car looks like.', 'b77-yakaitasei', 'l7-tsvuku', 'l7-nhema', 'l7-yebhuruu'),
-  T(7, 'cyegirini', 'Someone asks what the car looks like.', 'b77-yakaitasei', 'l7-yegirini', 'l7-chena', 'l7-tsvuku'),
+  T(7, 'ctsvuku', 'Someone asks what colour the car is.', 'b77-yakaitasei', 'l7-tsvuku', 'l7-nhema', 'l7-yebhuruu'),
+  T(7, 'cyegirini', 'Someone asks what colour the car is.', 'b77-yakaitasei', 'l7-yegirini', 'l7-chena', 'l7-tsvuku'),
   // Add new chats at the end: a half-finished practice remembers its chat by its place in this list.
-  T(14, 'gogo', 'Gogo said something too fast. Ask her to say it again.', '', 'l14-tauraizve', 'l14-ndaguta', 'l14-ndinokudai'),
+  T(14, 'ktauraizve', 'Gogo said something too fast. Ask her to say it again.', '', 'l14-tauraizve', 'l14-ndaguta', 'l14-ndinokudai'),
   T(14, 'kthing', 'You found something new. Ask what it is called.', '', 'l14-chinonzii', 'l14-ndaguta', 'l14-ndinokudai'),
   T(14, 'kstranger', 'Someone asks who this is. You have never met them.', 'b72-ndiani', 'l14-handizivi', 'l14-ndaguta', 'l14-ndinokudai'),
-  T(14, 'sadza', 'Gogo asks if you are hungry. You have eaten a lot already!', 'b79-unenzara', 'l14-ndaguta', 'l14-chinonzii', 'l14-ndinokudai'),
+  T(14, 'kndaguta', 'Gogo asks if you are hungry. You have eaten a lot already!', 'b79-unenzara', 'l14-ndaguta', 'l14-chinonzii', 'l14-ndinokudai'),
   T(14, 'amaiOne', 'It is bedtime. Tell your mother that you love her.', '', 'l14-ndinokudai', 'l14-chinonzii', 'l14-handizivi'),
 ];
 // Questions other people ask in the little chats: groups 70 + lesson. The child only has to understand them.
 const CHATS = [2, 4, 9, 8, 6, 7].map(n => ({ n: 70 + n, title: 'Little chat: what the other person says' }));
 // Order in the grown-ups area: each lesson, then its pieces, then its chat questions.
-const GROUPS = [...LESSONS.flatMap(l => [l, ...PIECES.filter(p => p.n === 90 + l.n), ...CHATS.filter(p => p.n === 70 + l.n)]), SOUNDS, PRAISE];
+const GROUPS = [...LESSONS.flatMap(l => [l, ...PIECES.filter(p => p.n === 90 + l.n), ...CHATS.filter(p => p.n === 70 + l.n)]), SOUNDS, PRAISE, ELDER_PRAISE];
 const vowelPair = (v, like, word, english, note) => [
   { id: 's-' + v, lesson: 0, vowel: v, role: 'sound', shona: v, english: like, who: 'any', art: '', when: 'Say just the sound, short and clear.', note },
   { id: 's-' + v + '-word', lesson: 0, vowel: v, role: 'word', shona: word, english, who: 'any', art: word, when: 'Example word for the sound "' + v + '".', note: '' },
@@ -124,7 +127,9 @@ const SEED = [
   { id: 'b-makadiiwo', lesson: 91, shona: 'Makadiiwo?', english: 'And you?', who: 'elder', art: 'andyou', when: 'Second half of "Ndiripo, makadiiwo?". To an elder, or to several people.', note: 'To a friend it would be "Wakadiiwo?".' },
   { id: 'b-ndokumbirawo', lesson: 91, shona: 'Ndokumbirawo', english: 'Please may I have', who: 'any', art: 'ask', when: 'First half of "Ndokumbirawo mvura". Later it goes in front of other food and drink words.', note: 'You said "Ndinokumbirawo" is fine too. If you change it here, change "Ndokumbirawo mvura" to match.' },
   { id: 'b-mvura', lesson: 91, shona: 'Mvura', english: 'Water', who: 'any', art: 'water', when: 'Second half of "Ndokumbirawo mvura".', note: '' },
-  { id: 'x-wagona', lesson: 90, shona: 'Wagona!', english: 'Well done!', who: 'friend', art: '', emoji: '🌟', when: 'The app plays this when a child gets something right. Say it with a smile!', note: '' },
+  { id: 'x-gogo', lesson: 89, shona: 'Wagona, muzukuru!', english: 'Well done, my grandchild! (Gogo says)', who: 'any', art: 'gogo', when: 'Plays at the end of some lessons and games, with Gogo waving. For Gogo to record.', note: '"Muzukuru" is grandchild. Gogo can use other words, just change the text to match.' },
+  { id: 'x-sekuru', lesson: 89, shona: 'Wagona, muzukuru!', english: 'Well done, my grandchild! (Sekuru says)', who: 'any', art: 'sekuru', when: 'Plays at the end of some lessons and games, with Sekuru waving. For Sekuru to record.', note: '"Muzukuru" is grandchild. Sekuru can use other words, just change the text to match.' },
+  { id: 'x-wagona', lesson: 90, shona: 'Wagona!', english: 'Well done!', who: 'friend', art: '', emoji: '🌟', when: 'The app plays this when a child finishes a lesson or a game. Say it with a smile!', note: '' },
   ...vowelPair('a', 'like a in father', 'amai', 'mother', ''),
   ...vowelPair('e', 'like e in bed', 'enda', 'go', 'The English comparison is only approximate.'),
   ...vowelPair('i', 'like ee in see', 'imba', 'house', ''),
@@ -201,12 +206,12 @@ const SEED = [
   { id: 'l6-huku', lesson: 6, shona: 'Ndiri kuona huku', english: 'I see a chicken', who: 'any', art: 'ehuku', when: 'Saying what you can see.', note: '' },
   { id: 'l6-nzou', lesson: 6, shona: 'Ndiri kuona nzou', english: 'I see an elephant', who: 'any', art: 'enzou', when: 'Saying what you can see.', note: '' },
   { id: 'l6-shumba', lesson: 6, shona: 'Ndiri kuona shumba', english: 'I see a lion', who: 'any', art: 'eshumba', when: 'Saying what you can see.', note: '' },
-  // Colours. The word for the colour changes to match the thing: these forms go with motokari
-  { id: 'l7-tsvuku', lesson: 7, shona: 'Motokari tsvuku', english: 'A red car', who: 'any', art: 'ctsvuku', when: 'Talking about a red car.', note: '' },
-  { id: 'l7-nhema', lesson: 7, shona: 'Motokari nhema', english: 'A black car', who: 'any', art: 'cnhema', when: 'Talking about a black car.', note: 'With other things the colour word can change, for example "bhachi dema" (a black jacket).' },
-  { id: 'l7-chena', lesson: 7, shona: 'Motokari chena', english: 'A white car', who: 'any', art: 'cchena', when: 'Talking about a white car.', note: '' },
-  { id: 'l7-yegirini', lesson: 7, shona: 'Motokari yegirini', english: 'A green car', who: 'any', art: 'cyegirini', when: 'Talking about a green car.', note: 'Borrowed from English, with ye- in front.' },
-  { id: 'l7-yebhuruu', lesson: 7, shona: 'Motokari yebhuruu', english: 'A blue car', who: 'any', art: 'cyebhuruu', when: 'Talking about a blue car.', note: 'Borrowed from English, with ye- in front.' },
+  // Colours. The word for the colour changes to match the thing: these forms go with mota
+  { id: 'l7-tsvuku', lesson: 7, shona: 'Mota tsvuku', english: 'A red car', who: 'any', art: 'ctsvuku', when: 'Talking about a red car.', note: '' },
+  { id: 'l7-nhema', lesson: 7, shona: 'Mota nhema', english: 'A black car', who: 'any', art: 'cnhema', when: 'Talking about a black car.', note: 'With other things the colour word can change, for example "bhachi dema" (a black jacket).' },
+  { id: 'l7-chena', lesson: 7, shona: 'Mota chena', english: 'A white car', who: 'any', art: 'cchena', when: 'Talking about a white car.', note: '' },
+  { id: 'l7-yegirini', lesson: 7, shona: 'Mota yegirini', english: 'A green car', who: 'any', art: 'cyegirini', when: 'Talking about a green car.', note: 'Borrowed from English, with ye- in front.' },
+  { id: 'l7-yebhuruu', lesson: 7, shona: 'Mota yebhuruu', english: 'A blue car', who: 'any', art: 'cyebhuruu', when: 'Talking about a blue car.', note: 'Borrowed from English, with ye- in front.' },
   // What I am doing
   { id: 'l8-kudya', lesson: 8, shona: 'Ndiri kudya', english: 'I am eating', who: 'any', art: 'dkudya', when: 'Saying that you are eating right now.', note: '' },
   { id: 'l8-kutamba', lesson: 8, shona: 'Ndiri kutamba', english: 'I am playing', who: 'any', art: 'dkutamba', when: 'Saying that you are playing right now.', note: 'The same word also means dancing.' },
@@ -253,12 +258,12 @@ const SEED = [
   { id: 'b6-huku', lesson: 96, shona: 'Huku', english: 'Chicken', who: 'any', art: 'huku', when: 'Second half of "Ndiri kuona huku".', note: '' },
   { id: 'b6-nzou', lesson: 96, shona: 'Nzou', english: 'Elephant', who: 'any', art: 'nzou', when: 'Second half of "Ndiri kuona nzou".', note: '' },
   { id: 'b6-shumba', lesson: 96, shona: 'Shumba', english: 'Lion', who: 'any', art: 'shumba', when: 'Second half of "Ndiri kuona shumba".', note: '' },
-  { id: 'b7-motokari', lesson: 97, shona: 'Motokari', english: 'Car', who: 'any', art: 'motokari', when: 'First half of the colour phrases.', note: '"Mota" is also right, and is the short everyday word.' },
-  { id: 'b7-tsvuku', lesson: 97, shona: 'tsvuku', english: 'Red', who: 'any', art: 'ptsvuku', when: 'Second half of "Motokari tsvuku".', note: '' },
-  { id: 'b7-nhema', lesson: 97, shona: 'nhema', english: 'Black', who: 'any', art: 'pnhema', when: 'Second half of "Motokari nhema".', note: '' },
-  { id: 'b7-chena', lesson: 97, shona: 'chena', english: 'White', who: 'any', art: 'pchena', when: 'Second half of "Motokari chena".', note: '' },
-  { id: 'b7-yegirini', lesson: 97, shona: 'yegirini', english: 'Green', who: 'any', art: 'pyegirini', when: 'Second half of "Motokari yegirini".', note: '' },
-  { id: 'b7-yebhuruu', lesson: 97, shona: 'yebhuruu', english: 'Blue', who: 'any', art: 'pyebhuruu', when: 'Second half of "Motokari yebhuruu".', note: '' },
+  { id: 'b7-motokari', lesson: 97, shona: 'Mota', english: 'Car', who: 'any', art: 'motokari', when: 'First half of the colour phrases.', note: 'The longer word is "motokari".' },
+  { id: 'b7-tsvuku', lesson: 97, shona: 'tsvuku', english: 'Red', who: 'any', art: 'ptsvuku', when: 'Second half of "Mota tsvuku".', note: '' },
+  { id: 'b7-nhema', lesson: 97, shona: 'nhema', english: 'Black', who: 'any', art: 'pnhema', when: 'Second half of "Mota nhema".', note: '' },
+  { id: 'b7-chena', lesson: 97, shona: 'chena', english: 'White', who: 'any', art: 'pchena', when: 'Second half of "Mota chena".', note: '' },
+  { id: 'b7-yegirini', lesson: 97, shona: 'yegirini', english: 'Green', who: 'any', art: 'pyegirini', when: 'Second half of "Mota yegirini".', note: '' },
+  { id: 'b7-yebhuruu', lesson: 97, shona: 'yebhuruu', english: 'Blue', who: 'any', art: 'pyebhuruu', when: 'Second half of "Mota yebhuruu".', note: '' },
   { id: 'b8-ndiri', lesson: 98, shona: 'Ndiri', english: 'I am', who: 'any', art: 'ndiri', when: 'First half of the doing phrases.', note: '' },
   { id: 'b8-kudya', lesson: 98, shona: 'kudya', english: 'Eating', who: 'any', art: 'kkudya', when: 'Second half of "Ndiri kudya".', note: '' },
   { id: 'b8-kutamba', lesson: 98, shona: 'kutamba', english: 'Playing', who: 'any', art: 'kkutamba', when: 'Second half of "Ndiri kutamba".', note: '' },
@@ -273,21 +278,21 @@ const SEED = [
   { id: 'b9-nyota', lesson: 99, shona: 'nyota', english: 'Thirst', who: 'any', art: 'nyota', when: 'Second half of "Ndine nyota".', note: '' },
   // What the other person says in the little chats
   { id: 'b72-ndiani', lesson: 72, shona: 'Ndiani?', english: 'Who is it?', who: 'any', art: 'family', when: 'Asking who someone is.', note: 'The 1965 course lists "ndiani" for "who is it?". For a respected person you may prefer something else, such as "Ndivanaani?".' },
-  { id: 'b74-unodachii', lesson: 74, shona: 'Unodei?', english: 'What do you want?', who: 'any', art: 'asksadza', when: 'Asking a child what they would like.', note: 'To an elder: "Munodei?".' },
+  { id: 'b74-unodachii', lesson: 74, shona: 'Uri kudei?', english: 'What do you want?', who: 'any', art: 'asksadza', when: 'Asking a child what they would like.', note: 'To an elder: "Muri kudei?". Only about food: "Uri kuda kudyei?" (what do you want to eat?).' },
   { id: 'b79-unenzara', lesson: 79, shona: 'Une nzara here?', english: 'Are you hungry?', who: 'any', art: 'fnzara', when: 'Asking a child if they are hungry.', note: '' },
   { id: 'b79-unenyota', lesson: 79, shona: 'Une nyota here?', english: 'Are you thirsty?', who: 'any', art: 'fnyota', when: 'Asking a child if they are thirsty.', note: 'Made on the same pattern as "Une nzara here?".' },
   { id: 'b78-kuitachii', lesson: 78, shona: 'Uri kuitei?', english: 'What are you doing?', who: 'any', art: 'dkutamba', when: 'Asking a child what they are doing.', note: 'To an elder: "Muri kuitei?".' },
   { id: 'b76-unoonachii', lesson: 76, shona: 'Uri kuonei?', english: 'What do you see?', who: 'any', art: 'ndinoona', when: 'Asking a child what they see.', note: 'Made on the same pattern as "Uri kuitei?". To an elder: "Muri kuonei?".' },
-  { id: 'b77-yakaitasei', lesson: 77, shona: 'Motokari yakaita sei?', english: 'What is the car like?', who: 'any', art: 'motokari', when: 'Asking what a car looks like.', note: 'Based on a line in the 1965 course: "motokari yakaita seyi?", answered with "motokari tsvuku".' },
+  { id: 'b77-yakaitasei', lesson: 77, shona: 'Mota ine ruvara rupi?', english: 'What colour is the car?', who: 'any', art: 'motokari', when: 'Asking what colour a car is.', note: 'Please check the whole sentence. "Ruvara rupi" is "which colour". "Mota yakaita sei?" is more "what is the car like?".' },
 ];
 // Earlier draft wording, since corrected. A device that still holds one of these, untouched and with no
 // recording, takes the wording now in SEED.
-const WAS = { 'l11-hongu': ['Ehe'], 'l3-1': ['Motsi'], 'l12-zitarangu': ['Zita rangu ndi...', 'Ndinonzi...'], 'l12-zitarako': ['Zita rako ndiani?'], 'l6-imbwa': ['Ndinoona imbwa', 'Ndaona imbwa'], 'l6-katsi': ['Ndinoona katsi', 'Ndaona katsi'], 'l6-mombe': ['Ndinoona mombe', 'Ndaona mombe'], 'l6-huku': ['Ndinoona huku', 'Ndaona huku'], 'l6-nzou': ['Ndinoona nzou', 'Ndaona nzou'], 'l6-shumba': ['Ndinoona shumba', 'Ndaona shumba'], 'l7-tsvuku': ['Mota tsvuku'], 'l7-nhema': ['Mota nhema'], 'l7-chena': ['Mota chena'], 'l9-ndinofara': ['Ndinofara'], 'l9-ndasuwa': ['Ndasuwa kumba'], 'b6-ndinoona': ['Ndinoona', 'Ndaona'], 'b7-motokari': ['Mota'], 'b74-unodachii': ['Unoda chii?'], 'b78-kuitachii': ['Uri kuita chii?'], 'b76-unoonachii': ['Unoona chii?', 'Waonei?'], 'b77-yakaitasei': ['Mota yakaita sei?'] };
+const WAS = { 'l11-hongu': ['Ehe'], 'l3-1': ['Motsi'], 'l12-zitarangu': ['Zita rangu ndi...', 'Ndinonzi...'], 'l12-zitarako': ['Zita rako ndiani?'], 'l6-imbwa': ['Ndinoona imbwa', 'Ndaona imbwa'], 'l6-katsi': ['Ndinoona katsi', 'Ndaona katsi'], 'l6-mombe': ['Ndinoona mombe', 'Ndaona mombe'], 'l6-huku': ['Ndinoona huku', 'Ndaona huku'], 'l6-nzou': ['Ndinoona nzou', 'Ndaona nzou'], 'l6-shumba': ['Ndinoona shumba', 'Ndaona shumba'], 'l7-tsvuku': ['Motokari tsvuku'], 'l7-nhema': ['Motokari nhema'], 'l7-chena': ['Motokari chena'], 'l7-yegirini': ['Motokari yegirini'], 'l7-yebhuruu': ['Motokari yebhuruu'], 'l9-ndinofara': ['Ndinofara'], 'l9-ndasuwa': ['Ndasuwa kumba'], 'b6-ndinoona': ['Ndinoona', 'Ndaona'], 'b7-motokari': ['Motokari'], 'b74-unodachii': ['Unoda chii?', 'Unodei?'], 'b78-kuitachii': ['Uri kuita chii?'], 'b76-unoonachii': ['Unoona chii?', 'Waonei?'], 'b77-yakaitasei': ['Mota yakaita sei?', 'Motokari yakaita sei?'] };
 // Words that one version dropped and the next brought back. 1001 in the seeded list marks that it is done.
 const BACK = { mark: 1001, ids: ['l7-yegirini', 'l7-yebhuruu', 'b7-yegirini', 'b7-yebhuruu'] };
 // Words with something for the parent to decide, or to watch for while recording. They show a yellow warning
 // until ticked as Checked. Every other note is only background.
-const ASK = new Set(['l12-zitarangu', 'l5-musoro', 'l5-mhuno', 'l5-nzeve', 'l5-muromo', 'l5-gumbo', 'l8-kudhirowa', 'b72-ndiani']);
+const ASK = new Set(['l12-zitarangu', 'l5-musoro', 'l5-mhuno', 'l5-nzeve', 'l5-muromo', 'l5-gumbo', 'l8-kudhirowa', 'b72-ndiani', 'b77-yakaitasei']);
 // Notes that asked a question which is now settled. Devices still holding the old text take the new one from SEED.
 const OLD_NOTES = {
   'l1-maita': 'You said Maita, Maita basa and Mazvita are all used. Please confirm this pick. Unsure: would you teach "Waita" or "Waita basa" for thanking one friend?',
@@ -296,9 +301,10 @@ const OLD_NOTES = {
   'l11-mangwanani': 'One university course adds an extra i for elders ("Mangwananii"). Please say if you do that.',
 };
 // Lines another grown-up can record, from several lessons, in the order to read them out.
+// Only lines a grandparent would really say to a child. A new friend asks "What is your name?", so that one is not here.
 const VOICES = [
-  { who: 'Gogo', ids: ['l10-wakadiiwo', 'l10-famba', 'b79-unenzara', 'b79-unenyota', 'b74-unodachii'] },
-  { who: 'Sekuru', ids: ['l12-zitarako', 'b78-kuitachii', 'b76-unoonachii', 'b72-ndiani', 'b77-yakaitasei'] },
+  { who: 'Gogo', ids: ['l10-wakadiiwo', 'l10-famba', 'b79-unenzara', 'b79-unenyota', 'b74-unodachii', 'b72-ndiani', 'x-gogo'] },
+  { who: 'Sekuru', ids: ['b78-kuitachii', 'b76-unoonachii', 'b77-yakaitasei', 'x-sekuru'] },
 ];
 
 // ---- For grown-ups who are learning. Every Shona word here is already in a phrase or a note above. ----
@@ -329,4 +335,4 @@ const TIPS = {
   'l9-ndasuwa': '"Ndakusuwa" is "I miss you".', 'l10-makadii': 'For Sekuru: "Makadii, Sekuru?".', 'l10-ndafara': 'To a friend, leave off the last -i: "Ndafara kukuona".', 'b78-kuitachii': 'To an elder: "Muri kuitei?".',
 };
 // When to say it, where the line above is written for the parent who records.
-const WHEN = { 'l12-zitarangu': 'Saying who you are.', 'l1-mvura': 'Asking politely.', 'x-wagona': 'When someone does something well.', 'l10-wakadiiwo': 'Gogo answers someone younger.', 'l10-famba': 'Gogo says this to one person who is leaving.' };
+const WHEN = { 'l12-zitarangu': 'Saying who you are.', 'l1-mvura': 'Asking politely.', 'x-wagona': 'When someone does something well.', 'x-gogo': 'A grandparent praising a grandchild.', 'x-sekuru': 'A grandparent praising a grandchild.', 'l10-wakadiiwo': 'Gogo answers someone younger.', 'l10-famba': 'Gogo says this to one person who is leaving.' };

@@ -53,6 +53,19 @@ const Sound = (() => {
     while (a < b && Math.abs(x[a]) < th) a++; while (b > a && Math.abs(x[b]) < th) b--;
     return clip(x, [{ a: Math.max(0, a - RATE * .15 | 0), b: Math.min(x.length, b + RATE * .3 | 0) }]);
   }
+  // Bring up a start that fades in. The boost is largest at the first sound, only ever goes down, and ends where the
+  // voice first reaches its usual loudness. Null if the start is fine already.
+  async function lift(blob) {
+    const x = await samples(await decode(blob)), H = RATE / 100, n = Math.floor(x.length / H), e = [];
+    for (let i = 0; i < n; i++) { let t = 0; for (let k = i * H; k < (i + 1) * H; k++) t += x[k] * x[k]; e.push(Math.sqrt(t / H)); }
+    const loud = i => Math.max(...e.slice(Math.max(0, i - 4), i + 7)), top = [...e].sort((a, b) => b - a)[Math.floor(n * .1)] || 0; if (top < .001) return null;
+    const first = e.findIndex(v => v > top * .06); let g = 5, end = first; const gain = [];
+    for (let i = first; i < Math.min(n, first + 250); i++) { g = Math.min(g, Math.max(1, top * .95 / (loud(i) || 1e-9))); gain.push(g); end = i; if (g === 1) break; }
+    if (!gain.length || gain[0] < 1.4) return null;
+    const at = p => { const i = p / H - first; if (i <= 0) return gain[0]; if (i >= gain.length - 1) return p / H > end ? 1 : gain[gain.length - 1]; const k = i | 0; return gain[k] + (gain[k + 1] - gain[k]) * (i - k); };
+    if (gain[gain.length - 1] > 1) for (let k = 0; k < gain.length; k++) gain[k] = 1 + (gain[k] - 1) * Math.min(1, (gain.length - 1 - k) / 20);
+    const y = x.map((v, p) => v * at(p)); return clip(y, [{ a: 0, b: y.length }]);
+  }
   // Cut one long recording into the lines that were read out, at the pauses between them. n: how many lines there should be.
   // It may find more or fewer than n. The parent then listens and puts that right.
   async function split(blob, n) {
@@ -86,13 +99,17 @@ const Sound = (() => {
   async function start(maxMs, onAuto) {
     stop(); cancel(); const token = ++recToken;
     if (!navigator.mediaDevices || !window.MediaRecorder) throw new Error('nomic');
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    // Android phones clean up the voice, and need a moment to settle: the first words can come out quiet, as if fading in.
+    // So there the plain microphone is used. clip() evens out the loudness afterwards. iPads are left as they were.
+    const android = /Android/.test(navigator.userAgent), clean = !android;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: clean, noiseSuppression: clean, autoGainControl: clean } });
     if (token !== recToken) { stream.getTracks().forEach(t => t.stop()); throw new Error('cancelled'); }
     const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => MediaRecorder.isTypeSupported(t));
     let mr; try { mr = new MediaRecorder(stream, type ? { mimeType: type } : {}); } catch (e) { stream.getTracks().forEach(t => t.stop()); throw e; }
     const chunks = []; mr.ondataavailable = e => e.data.size && chunks.push(e.data);
     const done = new Promise(ok => { mr.onstop = () => { stream.getTracks().forEach(t => t.stop()); ok(new Blob(chunks, { type: mr.mimeType || type || 'audio/mp4' })); }; });
-    mr.start(); rec = { mr, done, timer: setTimeout(onAuto, maxMs) };
+    mr.start(); rec = { mr, done, timer: setTimeout(onAuto, maxMs) }; if (android) await new Promise(ok => setTimeout(ok, 350)); // the microphone wakes up before anyone is told to speak
+    if (token !== recToken) throw new Error('cancelled');
   }
   async function finishRec(whole) { const r = rec; if (!r) return null; rec = null; clearTimeout(r.timer); if (r.mr.state !== 'inactive') r.mr.stop(); const b = await r.done; return whole ? b : tidy(b); }
   function cancel() { recToken++; const r = rec; rec = null; if (r) { clearTimeout(r.timer); if (r.mr.state !== 'inactive') r.mr.stop(); } }
@@ -107,5 +124,5 @@ const Sound = (() => {
     }
     return playUrl(chimeUrl);
   }
-  return { chime, fromFile: f => tidy(f, true), split, clip, pieces, stop, playUrl, english, item: async (i, rate) => playUrl(await Store.url('a:' + i.id), rate), start, finishRec, cancel, recording: () => !!rec };
+  return { chime, lift, fromFile: f => tidy(f, true), split, clip, pieces, stop, playUrl, english, item: async (i, rate) => playUrl(await Store.url('a:' + i.id), rate), start, finishRec, cancel, recording: () => !!rec };
 })();

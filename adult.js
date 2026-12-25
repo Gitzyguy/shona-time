@@ -53,7 +53,7 @@ function lessonPage(l) {
 const plainText = t => t.toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g, '');
 let bookFind = '';
 function bookScreen() {
-  const groups = [...LESSONS.map(l => ({ title: l.title, its: [l.n, 90 + l.n, 70 + l.n].flatMap(n => readyItems(n)) })), { title: 'Praise', its: readyItems(90) }, { title: 'Vowel sounds', its: readyItems(0) }].filter(g => g.its.length);
+  const groups = [...LESSONS.map(l => ({ title: l.title, its: [l.n, 90 + l.n, 70 + l.n].flatMap(n => readyItems(n)) })), { title: 'Praise', its: [...readyItems(90), ...readyItems(89)] }, { title: 'Vowel sounds', its: readyItems(0) }].filter(g => g.its.length);
   const out = h('div'), box = h('input', { type: 'search', value: bookFind, placeholder: 'Search Shona or English', 'aria-label': 'Search', autocomplete: 'off', autocapitalize: 'off', oninput: () => { bookFind = box.value; draw(); } });
   const draw = () => { const want = plainText(bookFind).split(' ').filter(Boolean), hit = i => { const t = plainText(`${i.shona} ${i.english} ${whenOf(i)}`); return want.every(w => t.includes(w)); }, found = groups.map(g => ({ ...g, its: g.its.filter(hit) })).filter(g => g.its.length);
     out.replaceChildren(...(found.length ? found.flatMap(g => [h('h2', null, g.title), h('ul.plain', null, g.its.map(i => phraseRow(i, bookScreen)))]) : [h('p.info', null, groups.length ? 'Nothing found. Try another word.' : 'Phrases will be here once they are recorded.')])); };
